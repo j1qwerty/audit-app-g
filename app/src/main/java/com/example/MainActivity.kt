@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
@@ -116,6 +117,7 @@ import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.MessagesSubScreen
 import com.example.ui.screens.NoticesSubScreen
 import com.example.ui.screens.PlanningScreen
+import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProjectGuideScreen
 import com.example.ui.screens.ReturnsScreen
 import com.example.ui.screens.SettingsScreen
@@ -498,6 +500,7 @@ fun AuditManagerApp(
                                                 workpapers = workpapers,
                                                 evidence = evidence,
                                                 comments = comments,
+                                                observations = observations,
                                                 canExecute = viewModel.canPerform("audit.execute"),
                                                 canApprove = viewModel.canPerform("audit.approve"),
                                                 onBack = { activeAuditId = null },
@@ -522,6 +525,7 @@ fun AuditManagerApp(
                                             audits = audits,
                                             departments = departments,
                                             users = users,
+                                            committees = committees,
                                             canCreateAudit = viewModel.canPerform("audit.create"),
                                             onOpenAudit = { id ->
                                                 activeSubModule = null
@@ -537,9 +541,20 @@ fun AuditManagerApp(
                                             departments = departments,
                                             audits = audits,
                                             findings = findings,
+                                            observations = observations,
                                             flaggedTransactions = flaggedTransactions,
                                             canReviewAnomalies = viewModel.canPerform("analytics.review"),
                                             onReviewTransaction = viewModel::reviewFlaggedTransaction,
+                                            onBack = { activeSubModule = null }
+                                        )
+                                    }
+
+                                    activeSubModule == "profile" -> {
+                                        ProfileScreen(
+                                            currentUser = user,
+                                            audits = audits,
+                                            activityLogs = activityLogs,
+                                            loginEvents = loginEvents,
                                             onBack = { activeSubModule = null }
                                         )
                                     }
@@ -791,6 +806,7 @@ private fun AuditNavigationDrawerContent(
                 DrawerNavItem("messages", "Messages", Icons.AutoMirrored.Rounded.Chat)
             ),
             "Administration" to listOf(
+                DrawerNavItem("profile", "My Profile", Icons.Rounded.Person),
                 DrawerNavItem("users", "Users & Permissions", Icons.Rounded.Security),
                 DrawerNavItem("activity", "Activity & Login Log", Icons.Rounded.History),
                 DrawerNavItem("guide", "Project Guide", Icons.AutoMirrored.Rounded.MenuBook),

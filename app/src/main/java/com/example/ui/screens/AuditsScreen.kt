@@ -1,7 +1,5 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -22,7 +22,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.PersonOutline
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -32,19 +31,21 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.AuditEntity
 import com.example.data.DepartmentEntity
 import com.example.data.UserEntity
@@ -52,11 +53,14 @@ import com.example.ui.components.AuditCard
 import com.example.ui.components.AuditProgressBar
 import com.example.ui.components.CodePill
 import com.example.ui.components.EmptyStateCard
+import com.example.ui.components.ExpandableSearchFilterSortBar
+import com.example.ui.components.FilterGroupSpec
+import com.example.ui.components.ModuleTabSpec
+import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
-import com.example.ui.components.auditFilterChipColors
-import com.example.ui.components.auditSearchFieldColors
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
+import com.example.ui.theme.MonoMetricStyle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,100 +79,153 @@ fun AuditsScreen(
         budgetLakh: Double
     ) -> Unit
 ) {
-    var query by remember { mutableStateOf("") }
-    var statusFilter by remember { mutableStateOf("All") }
-    var typeFilter by remember { mutableStateOf("All") }
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var typeFilter by rememberSaveable { mutableStateOf("All") }
+    var priorityFilter by rememberSaveable { mutableStateOf("All") }
+    var deptFilter by rememberSaveable { mutableStateOf("All") }
+    var sortBy by rememberSaveable { mutableStateOf("Risk Score (High-Low)") }
     var showCreateSheet by remember { mutableStateOf(false) }
 
-    val statuses = listOf("All", "In Progress", "Under Review", "Planned", "Scheduled", "Completed", "Closed")
-    val types = listOf("All", "Financial", "Performance", "Compliance", "IT", "Forensic")
+    val inProgressCount = remember(audits) { audits.count { it.status == "In Progress" } }
+    val underReviewCount = remember(audits) { audits.count { it.status == "Under Review" } }
+    val upcomingCount = remember(audits) { audits.count { it.status == "Planned" || it.status == "Scheduled" } }
+    val completedCount = remember(audits) { audits.count { it.status == "Completed" } }
+    val closedCount = remember(audits) { audits.count { it.status == "Closed" } }
 
-    val filtered = remember(audits, query, statusFilter, typeFilter) {
-        audits.filter { audit ->
-            (statusFilter == "All" || audit.status == statusFilter) &&
-                (typeFilter == "All" || audit.type == typeFilter) &&
-                (query.isBlank() ||
-                    audit.title.contains(query, ignoreCase = true) ||
-                    audit.code.contains(query, ignoreCase = true) ||
-                    audit.departmentName.contains(query, ignoreCase = true) ||
-                    audit.leadAuditorName.contains(query, ignoreCase = true))
+    val lifecycleTabs = remember(audits.size, inProgressCount, underReviewCount, upcomingCount, completedCount, closedCount) {
+        listOf(
+            ModuleTabSpec("all", "All", audits.size),
+            ModuleTabSpec("in_progress", "In Progress", inProgressCount),
+            ModuleTabSpec("under_review", "Under Review", underReviewCount),
+            ModuleTabSpec("upcoming", "Upcoming", upcomingCount),
+            ModuleTabSpec("completed", "Completed", completedCount),
+            ModuleTabSpec("closed", "Closed", closedCount)
+        )
+    }
+
+    val deptOptions = remember(departments) { listOf("All") + departments.map { it.name } }
+
+    val filtered = remember(audits, selectedTab, query, typeFilter, priorityFilter, deptFilter, sortBy) {
+        val list = audits.filter { audit ->
+            val matchesTab = when (selectedTab) {
+                1 -> audit.status == "In Progress"
+                2 -> audit.status == "Under Review"
+                3 -> audit.status == "Planned" || audit.status == "Scheduled"
+                4 -> audit.status == "Completed"
+                5 -> audit.status == "Closed"
+                else -> true
+            }
+            val matchesType = typeFilter == "All" || audit.type == typeFilter
+            val matchesPrio = priorityFilter == "All" || audit.priority == priorityFilter
+            val matchesDept = deptFilter == "All" || audit.departmentName == deptFilter
+            val matchesQuery = query.isBlank() ||
+                audit.title.contains(query, ignoreCase = true) ||
+                audit.code.contains(query, ignoreCase = true) ||
+                audit.departmentName.contains(query, ignoreCase = true) ||
+                audit.leadAuditorName.contains(query, ignoreCase = true)
+            matchesTab && matchesType && matchesPrio && matchesDept && matchesQuery
+        }
+        when (sortBy) {
+            "Progress (High-Low)" -> list.sortedByDescending { it.progress }
+            "Budget (High-Low)" -> list.sortedByDescending { it.allocatedBudgetLakh }
+            "Start Date" -> list.sortedBy { it.startDate }
+            "Title (A-Z)" -> list.sortedBy { it.title }
+            else -> list.sortedByDescending { it.riskScore }
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    placeholder = { Text("Search code, title, department, lead…") },
-                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Search audits") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = auditSearchFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("audits_search_input")
-                )
-            }
+        Column(modifier = Modifier.fillMaxSize()) {
+            ModuleTopTabs(
+                tabs = lifecycleTabs,
+                selectedIndex = selectedTab,
+                onSelect = { selectedTab = it }
+            )
 
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    statuses.forEach { st ->
-                        FilterChip(
-                            selected = statusFilter == st,
-                            onClick = { statusFilter = st },
-                            label = { Text(st) },
-                            colors = auditFilterChipColors()
-                        )
-                    }
-                }
-            }
-
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    types.forEach { t ->
-                        FilterChip(
-                            selected = typeFilter == t,
-                            onClick = { typeFilter = t },
-                            label = { Text(t) },
-                            colors = auditFilterChipColors()
-                        )
-                    }
-                }
-            }
-
-            if (filtered.isEmpty()) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // 5 KPI Horizontal Strip (unclipped shadow padding)
                 item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.SearchOff,
-                        title = "No matching audits",
-                        subtitle = "Adjust your search query or filters.",
-                        actionLabel = "Reset filters",
-                        onActionClick = {
+                    val avgProgress = if (audits.isEmpty()) 0 else audits.map { it.progress }.average().toInt()
+                    LazyRow(
+                        contentPadding = PaddingValues(vertical = 5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item { AuditKpiChip("Total", "${audits.size}", MaterialTheme.colorScheme.primary) }
+                        item { AuditKpiChip("In Progress", "$inProgressCount", AuditStatusColors.Info) }
+                        item { AuditKpiChip("Under Review", "$underReviewCount", AuditStatusColors.WarningDark) }
+                        item { AuditKpiChip("Upcoming", "$upcomingCount", AuditStatusColors.Purple) }
+                        item { AuditKpiChip("Avg Progress", "$avgProgress%", AuditStatusColors.Success) }
+                    }
+                }
+
+                // Expandable Icon Search / Filter / Sort / Icon-Only Reset Bar
+                item {
+                    ExpandableSearchFilterSortBar(
+                        summaryText = "${filtered.size} of ${audits.size} audits shown",
+                        searchQuery = query,
+                        onSearchChange = { query = it },
+                        searchPlaceholder = "Search code, title, department, lead…",
+                        filterGroups = listOf(
+                            FilterGroupSpec(
+                                label = "Audit Type",
+                                options = listOf("All", "Financial", "Performance", "Compliance", "IT", "Forensic"),
+                                selected = typeFilter,
+                                onSelect = { typeFilter = it }
+                            ),
+                            FilterGroupSpec(
+                                label = "Priority",
+                                options = listOf("All", "Critical", "High", "Medium", "Low"),
+                                selected = priorityFilter,
+                                onSelect = { priorityFilter = it }
+                            ),
+                            FilterGroupSpec(
+                                label = "Department",
+                                options = deptOptions,
+                                selected = deptFilter,
+                                onSelect = { deptFilter = it }
+                            )
+                        ),
+                        sortOptions = listOf("Risk Score (High-Low)", "Progress (High-Low)", "Budget (High-Low)", "Start Date", "Title (A-Z)"),
+                        selectedSort = sortBy,
+                        defaultSort = "Risk Score (High-Low)",
+                        onSortSelect = { sortBy = it },
+                        onResetAll = {
                             query = ""
-                            statusFilter = "All"
                             typeFilter = "All"
-                        }
+                            priorityFilter = "All"
+                            deptFilter = "All"
+                            sortBy = "Risk Score (High-Low)"
+                        },
+                        testTagPrefix = "audits"
                     )
                 }
-            } else {
-                items(filtered, key = { it.id }) { audit ->
-                    AuditItemCard(audit = audit, onClick = { onOpenAudit(audit.id) })
+
+                if (filtered.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.SearchOff,
+                            title = "No matching audits",
+                            subtitle = "Adjust your search, lifecycle tab, or filters.",
+                            actionLabel = "Reset filters",
+                            onActionClick = {
+                                selectedTab = 0
+                                query = ""
+                                typeFilter = "All"
+                                priorityFilter = "All"
+                                deptFilter = "All"
+                                sortBy = "Risk Score (High-Low)"
+                            }
+                        )
+                    }
+                } else {
+                    items(filtered, key = { it.id }) { audit ->
+                        AuditItemCard(audit = audit, onClick = { onOpenAudit(audit.id) })
+                    }
                 }
             }
         }
@@ -198,6 +255,23 @@ fun AuditsScreen(
                 showCreateSheet = false
             }
         )
+    }
+}
+
+@Composable
+private fun AuditKpiChip(label: String, value: String, accent: Color) {
+    AuditCard(
+        modifier = Modifier.width(106.dp),
+        shape = RoundedCornerShape(14.dp),
+        elevation = 5.dp
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(value, style = MonoMetricStyle.copy(fontSize = 18.sp), color = accent)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
     }
 }
 
@@ -313,7 +387,7 @@ private fun AuditItemCard(audit: AuditEntity, onClick: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CreateAuditBottomSheet(
+internal fun CreateAuditBottomSheet(
     departments: List<DepartmentEntity>,
     users: List<UserEntity>,
     onDismiss: () -> Unit,

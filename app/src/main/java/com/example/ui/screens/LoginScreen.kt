@@ -167,53 +167,79 @@ fun LoginScreen(
                 }
             }
 
-            items(primaryAccounts, key = { it.id }) { account ->
-                val isSelected = account.id == selectedUserId
-                AuditCard(
+            items(primaryAccounts.chunked(2), key = { row -> row.joinToString("_") { it.id } }) { pair ->
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 5.dp)
-                        .testTag("role_card_${account.role}"),
-                    shape = RoundedCornerShape(14.dp),
-                    elevation = if (isSelected) 8.dp else 5.dp,
-                    containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                    borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                    onClick = { selectedUserId = account.id }
+                        .padding(horizontal = 16.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        UserAvatar(name = account.name, colorHex = account.avatarColorHex, sizeDp = 40)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = account.name,
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = account.roleLabel,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (isSelected) Thistle700 else MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
-                            )
-                            Text(
-                                text = account.email,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                    pair.forEach { account ->
+                        val isSelected = account.id == selectedUserId
+                        AuditCard(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("role_card_${account.role}"),
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = if (isSelected) 8.dp else 5.dp,
+                            containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                            borderColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                            onClick = { selectedUserId = account.id }
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    UserAvatar(
+                                        name = account.name,
+                                        colorHex = account.avatarColorHex,
+                                        sizeDp = 38
+                                    )
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Shield,
+                                            contentDescription = "Selected role",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = account.name,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = account.roleLabel,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (isSelected) Thistle700 else MaterialTheme.colorScheme.primary,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = account.email,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
-                        if (isSelected) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = "Selected role",
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    }
+                    if (pair.size == 1) {
+                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
