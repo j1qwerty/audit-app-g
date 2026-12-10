@@ -929,7 +929,9 @@ fun ModuleTopTabs(
                     Tab(
                         selected = selected,
                         onClick = { onSelect(index) },
-                        modifier = Modifier.testTag("top_tab_${spec.key}"),
+                        modifier = Modifier
+                            .testTag("top_tab_${spec.key}")
+                            .demoHighlight("tab:${spec.key}", RoundedCornerShape(10.dp)),
                         text = {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,

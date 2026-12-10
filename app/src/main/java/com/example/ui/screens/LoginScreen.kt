@@ -52,6 +52,7 @@ import com.example.data.UserEntity
 import com.example.ui.components.AuditCard
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.auditSearchFieldColors
+import com.example.ui.components.demoHighlight
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.Thistle700
 import com.example.ui.theme.Thistle800
@@ -61,14 +62,16 @@ import com.example.ui.theme.Thistle950
 @Composable
 fun LoginScreen(
     users: List<UserEntity>,
-    onSignIn: (String) -> Unit
+    onSignIn: (String) -> Unit,
+    demoSelectedRoleKey: String? = null
 ) {
     val primaryAccounts = remember(users) {
         val coreIds = listOf("u_admin", "u_director", "u_cao", "u_senior1", "u_junior1", "u_coord1")
         coreIds.mapNotNull { id -> users.find { it.id == id } }
     }
-    var selectedUserId by remember(primaryAccounts) {
-        mutableStateOf(primaryAccounts.firstOrNull()?.id ?: "u_admin")
+    var selectedUserId by remember(primaryAccounts, demoSelectedRoleKey) {
+        val demoMatch = demoSelectedRoleKey?.let { key -> primaryAccounts.find { it.role.equals(key, true) }?.id }
+        mutableStateOf(demoMatch ?: primaryAccounts.firstOrNull()?.id ?: "u_admin")
     }
     var password by remember { mutableStateOf("demo123") }
 
@@ -179,6 +182,7 @@ fun LoginScreen(
                         AuditCard(
                             modifier = Modifier
                                 .weight(1f)
+                                .demoHighlight("login_role_${account.role}", RoundedCornerShape(16.dp))
                                 .testTag("role_card_${account.role}"),
                             shape = RoundedCornerShape(16.dp),
                             elevation = if (isSelected) 8.dp else 5.dp,

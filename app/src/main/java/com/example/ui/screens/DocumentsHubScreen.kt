@@ -68,6 +68,7 @@ import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.isDarkSurface
 import com.example.ui.theme.AuditStatusColors
 
@@ -153,7 +154,14 @@ fun DocumentsHubScreen(
                 onSelect = { selectedTab = it }
             )
 
-            when (selectedTab) {
+            SwipeableTabContent(
+                tabCount = topTabs.size,
+                selectedIndex = selectedTab,
+                onSelectIndex = { selectedTab = it },
+                screenKey = "docs",
+                modifier = Modifier.weight(1f)
+            ) { pageIndex ->
+                when (pageIndex) {
                 // =========================================================
                 // TAB 0: DOCUMENTS (Offline Downloads + Expandable Search/Filter/Sort/Reset)
                 // =========================================================
@@ -516,6 +524,7 @@ fun DocumentsHubScreen(
                         }
                     }
                 }
+            }
             }
         }
 

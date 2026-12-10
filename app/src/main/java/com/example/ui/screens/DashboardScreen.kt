@@ -38,10 +38,15 @@ import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Sync
+import androidx.compose.material.icons.rounded.TaskAlt
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -79,11 +84,14 @@ import com.example.ui.components.AuditProgressBar
 import com.example.ui.components.CircularGaugeRing
 import com.example.ui.components.CodePill
 import com.example.ui.components.FormatUtils
+import com.example.ui.components.PastelFeatureStatCard
+import com.example.ui.components.PastelStatCard
+import com.example.ui.components.PastelTone
 import com.example.ui.components.QuickActionPillCard
 import com.example.ui.components.SectionHeader
-import com.example.ui.components.SpotlightKpiCard
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.auditCardShadow
+import com.example.ui.components.demoHighlight
 import com.example.ui.components.isDarkSurface
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
@@ -266,88 +274,90 @@ fun DashboardScreen(
             }
         }
 
-        // Horizontal Scrollable Mobile KPI Spotlight Carousel
+        // 2-Row Non-Scrolling Pastel Stat Grid (All 5 Stats Visible Immediately)
         item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 16.dp)
+                    .demoHighlight("dashboard_kpi_grid", RoundedCornerShape(20.dp)),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 SectionHeader(
                     title = "Live Assurance Pulse",
                     actionLabel = "Analytics",
-                    onActionClick = { onOpenSubModule("analytics") },
-                    modifier = Modifier.padding(horizontal = 16.dp)
+                    onActionClick = { onOpenSubModule("analytics") }
                 )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.testTag("dashboard_kpi_carousel")
+
+                // Row 1: Two Featured Pastel Cards (Active Audits + Open Findings)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_kpi_row_1"),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    item {
-                        SpotlightKpiCard(
-                            title = "Active Field Audits",
-                            value = "${activeAudits.size}/${audits.size}",
-                            subtitle = "avg progress",
-                            badgeLabel = "$avgProgress% plan",
-                            icon = Icons.AutoMirrored.Rounded.Assignment,
-                            accentColor = if (dark) AuditStatusColors.PurpleOnDark else AuditStatusColors.Purple,
-                            ringProgress = avgProgress / 100f,
-                            ringLabel = "$avgProgress%",
-                            onClick = onOpenAudits
-                        )
-                    }
-                    item {
-                        SpotlightKpiCard(
-                            title = "Open Findings",
-                            value = "${openFindings.size}",
-                            subtitle = FormatUtils.formatAmountLakh(totalExposureLakh),
-                            badgeLabel = "${criticalFindings.size} Critical",
-                            icon = Icons.Rounded.ErrorOutline,
-                            accentColor = if (dark) AuditStatusColors.DangerOnDark else AuditStatusColors.Danger,
-                            sparkline = listOf(
-                                findings.count { it.severity == "Low" }.toFloat(),
-                                findings.count { it.severity == "Medium" }.toFloat(),
-                                findings.count { it.severity == "High" }.toFloat(),
-                                findings.count { it.severity == "Critical" }.toFloat()
-                            ),
-                            onClick = onOpenFindings
-                        )
-                    }
-                    item {
-                        SpotlightKpiCard(
-                            title = "PFMS Anomalies",
-                            value = "${pendingAnomalies.size}",
-                            subtitle = FormatUtils.formatAmountLakh(pendingAnomalyLakh),
-                            badgeLabel = "Pending",
-                            icon = Icons.Rounded.Analytics,
-                            accentColor = if (dark) AuditStatusColors.RoseOnDark else AuditStatusColors.Rose,
-                            sparkline = listOf(42f, 64f, 88f, 94f, 96f),
-                            onClick = { onOpenSubModule("analytics") }
-                        )
-                    }
-                    item {
-                        SpotlightKpiCard(
-                            title = "Compliance Watch",
-                            value = "${escalatedObs.size}",
-                            subtitle = "${observations.count { it.status != "Resolved" }} open",
-                            badgeLabel = "Escalated",
-                            icon = Icons.Rounded.WarningAmber,
-                            accentColor = if (dark) AuditStatusColors.WarningOnDark else AuditStatusColors.WarningDark,
-                            ringProgress = resolvedObsRatio,
-                            ringLabel = "${(resolvedObsRatio * 100).toInt()}%",
-                            onClick = onOpenFindings
-                        )
-                    }
-                    item {
-                        SpotlightKpiCard(
-                            title = "Offline Vault",
-                            value = "$offlineReadyDocs/${documents.size}",
-                            subtitle = if (offlineReadyDocs == documents.size && documents.isNotEmpty()) "All cached" else "Tap to cache",
-                            badgeLabel = if (offlineReadyDocs > 0) "Ready" else "Online only",
-                            icon = Icons.Rounded.Description,
-                            accentColor = if (dark) AuditStatusColors.SuccessOnDark else AuditStatusColors.SuccessDark,
-                            ringProgress = offlineDocsRatio,
-                            ringLabel = "${(offlineDocsRatio * 100).toInt()}%",
-                            onClick = onOpenDocs
-                        )
-                    }
+                    PastelFeatureStatCard(
+                        title = "Active Audits",
+                        value = "${activeAudits.size}/${audits.size}",
+                        subtitle = "$avgProgress% avg plan progress",
+                        badgeLabel = "$avgProgress% plan",
+                        icon = Icons.Rounded.VerifiedUser,
+                        tone = PastelTone.Lavender,
+                        ringProgress = avgProgress / 100f,
+                        ringLabel = "$avgProgress%",
+                        onClick = onOpenAudits,
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_stat_audits"
+                    )
+                    PastelFeatureStatCard(
+                        title = "Open Findings",
+                        value = "${openFindings.size}",
+                        subtitle = FormatUtils.formatAmountLakh(totalExposureLakh) + " exposure",
+                        badgeLabel = "${criticalFindings.size} Critical",
+                        icon = Icons.Rounded.ReportProblem,
+                        tone = PastelTone.Rose,
+                        onClick = onOpenFindings,
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_stat_findings"
+                    )
+                }
+
+                // Row 2: Three Compact Pastel Cards (PFMS Alerts + Compliance + Offline Vault)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("dashboard_kpi_row_2"),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PastelStatCard(
+                        label = "PFMS Alerts",
+                        value = "${pendingAnomalies.size}",
+                        subtitle = FormatUtils.formatAmountLakh(pendingAnomalyLakh),
+                        icon = Icons.Rounded.QueryStats,
+                        tone = PastelTone.Apricot,
+                        onClick = { onOpenSubModule("analytics") },
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_stat_pfms"
+                    )
+                    PastelStatCard(
+                        label = "Compliance",
+                        value = "${(resolvedObsRatio * 100).toInt()}%",
+                        subtitle = "${escalatedObs.size} escalated",
+                        icon = Icons.Rounded.TaskAlt,
+                        tone = PastelTone.Sky,
+                        onClick = onOpenFindings,
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_stat_compliance"
+                    )
+                    PastelStatCard(
+                        label = "Offline Vault",
+                        value = "$offlineReadyDocs/${documents.size}",
+                        subtitle = if (offlineReadyDocs == documents.size && documents.isNotEmpty()) "All cached" else "Tap cache",
+                        icon = Icons.Rounded.CloudDone,
+                        tone = PastelTone.Mint,
+                        onClick = onOpenDocs,
+                        modifier = Modifier.weight(1f),
+                        testTag = "home_stat_offline"
+                    )
                 }
             }
         }
@@ -457,6 +467,14 @@ fun DashboardScreen(
                             icon = Icons.Rounded.History,
                             accentColor = if (dark) AuditStatusColors.WarningOnDark else AuditStatusColors.WarningDark,
                             onClick = { onOpenSubModule("activity") }
+                        )
+                    }
+                    item {
+                        QuickActionPillCard(
+                            label = "Live Demos",
+                            icon = Icons.Rounded.PlayCircle,
+                            accentColor = if (dark) AuditStatusColors.WarningOnDark else AuditStatusColors.WarningDark,
+                            onClick = { onOpenSubModule("demos") }
                         )
                     }
                     item {

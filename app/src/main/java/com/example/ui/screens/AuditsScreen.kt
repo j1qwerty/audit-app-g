@@ -14,14 +14,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Archive
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircleOutline
+import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.FolderCopy
+import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.PersonOutline
+import androidx.compose.material.icons.rounded.RateReview
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -57,7 +62,11 @@ import com.example.ui.components.ExpandableSearchFilterSortBar
 import com.example.ui.components.FilterGroupSpec
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
+import com.example.ui.components.PastelStatCard
+import com.example.ui.components.PastelTone
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
+import com.example.ui.components.demoHighlight
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoMetricStyle
@@ -143,88 +152,198 @@ fun AuditsScreen(
                 onSelect = { selectedTab = it }
             )
 
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // 5 KPI Horizontal Strip (unclipped shadow padding)
-                item {
-                    val avgProgress = if (audits.isEmpty()) 0 else audits.map { it.progress }.average().toInt()
-                    LazyRow(
-                        contentPadding = PaddingValues(vertical = 5.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item { AuditKpiChip("Total", "${audits.size}", MaterialTheme.colorScheme.primary) }
-                        item { AuditKpiChip("In Progress", "$inProgressCount", AuditStatusColors.Info) }
-                        item { AuditKpiChip("Under Review", "$underReviewCount", AuditStatusColors.WarningDark) }
-                        item { AuditKpiChip("Upcoming", "$upcomingCount", AuditStatusColors.Purple) }
-                        item { AuditKpiChip("Avg Progress", "$avgProgress%", AuditStatusColors.Success) }
+            SwipeableTabContent(
+                tabCount = lifecycleTabs.size,
+                selectedIndex = selectedTab,
+                onSelectIndex = { selectedTab = it },
+                screenKey = "audits",
+                modifier = Modifier.weight(1f)
+            ) { pageIndex ->
+                val pageFiltered = remember(audits, pageIndex, query, typeFilter, priorityFilter, deptFilter, sortBy) {
+                    val list = audits.filter { audit ->
+                        val matchesTab = when (pageIndex) {
+                            1 -> audit.status == "In Progress"
+                            2 -> audit.status == "Under Review"
+                            3 -> audit.status == "Planned" || audit.status == "Scheduled"
+                            4 -> audit.status == "Completed"
+                            5 -> audit.status == "Closed"
+                            else -> true
+                        }
+                        val matchesType = typeFilter == "All" || audit.type == typeFilter
+                        val matchesPrio = priorityFilter == "All" || audit.priority == priorityFilter
+                        val matchesDept = deptFilter == "All" || audit.departmentName == deptFilter
+                        val matchesQuery = query.isBlank() ||
+                            audit.title.contains(query, ignoreCase = true) ||
+                            audit.code.contains(query, ignoreCase = true) ||
+                            audit.departmentName.contains(query, ignoreCase = true) ||
+                            audit.leadAuditorName.contains(query, ignoreCase = true)
+                        matchesTab && matchesType && matchesPrio && matchesDept && matchesQuery
+                    }
+                    when (sortBy) {
+                        "Progress (High-Low)" -> list.sortedByDescending { it.progress }
+                        "Budget (High-Low)" -> list.sortedByDescending { it.allocatedBudgetLakh }
+                        "Start Date" -> list.sortedBy { it.startDate }
+                        "Title (A-Z)" -> list.sortedBy { it.title }
+                        else -> list.sortedByDescending { it.riskScore }
                     }
                 }
 
-                // Expandable Icon Search / Filter / Sort / Icon-Only Reset Bar
-                item {
-                    ExpandableSearchFilterSortBar(
-                        summaryText = "${filtered.size} of ${audits.size} audits shown",
-                        searchQuery = query,
-                        onSearchChange = { query = it },
-                        searchPlaceholder = "Search code, title, department, lead…",
-                        filterGroups = listOf(
-                            FilterGroupSpec(
-                                label = "Audit Type",
-                                options = listOf("All", "Financial", "Performance", "Compliance", "IT", "Forensic"),
-                                selected = typeFilter,
-                                onSelect = { typeFilter = it }
-                            ),
-                            FilterGroupSpec(
-                                label = "Priority",
-                                options = listOf("All", "Critical", "High", "Medium", "Low"),
-                                selected = priorityFilter,
-                                onSelect = { priorityFilter = it }
-                            ),
-                            FilterGroupSpec(
-                                label = "Department",
-                                options = deptOptions,
-                                selected = deptFilter,
-                                onSelect = { deptFilter = it }
-                            )
-                        ),
-                        sortOptions = listOf("Risk Score (High-Low)", "Progress (High-Low)", "Budget (High-Low)", "Start Date", "Title (A-Z)"),
-                        selectedSort = sortBy,
-                        defaultSort = "Risk Score (High-Low)",
-                        onSortSelect = { sortBy = it },
-                        onResetAll = {
-                            query = ""
-                            typeFilter = "All"
-                            priorityFilter = "All"
-                            deptFilter = "All"
-                            sortBy = "Risk Score (High-Low)"
-                        },
-                        testTagPrefix = "audits"
-                    )
-                }
-
-                if (filtered.isEmpty()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // 2-Row Non-Scrolling Pastel Stat Grid (All 6 Stats Visible At Once)
                     item {
-                        EmptyStateCard(
-                            icon = Icons.Rounded.SearchOff,
-                            title = "No matching audits",
-                            subtitle = "Adjust your search, lifecycle tab, or filters.",
-                            actionLabel = "Reset filters",
-                            onActionClick = {
-                                selectedTab = 0
+                        val avgProgress = if (audits.isEmpty()) 0 else audits.map { it.progress }.average().toInt()
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .demoHighlight("audits_kpi_grid", RoundedCornerShape(18.dp)),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PastelStatCard(
+                                    label = "Total Audits",
+                                    value = "${audits.size}",
+                                    subtitle = "$avgProgress% avg",
+                                    icon = Icons.Rounded.FolderCopy,
+                                    tone = PastelTone.Lavender,
+                                    selected = selectedTab == 0,
+                                    onClick = { selectedTab = 0 },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "audits_stat_total"
+                                )
+                                PastelStatCard(
+                                    label = "In Progress",
+                                    value = "$inProgressCount",
+                                    subtitle = "Fieldwork",
+                                    icon = Icons.Rounded.PendingActions,
+                                    tone = PastelTone.Sky,
+                                    selected = selectedTab == 1,
+                                    onClick = { selectedTab = 1 },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "audits_stat_progress"
+                                )
+                                PastelStatCard(
+                                    label = "In Review",
+                                    value = "$underReviewCount",
+                                    subtitle = "QA Desk",
+                                    icon = Icons.Rounded.RateReview,
+                                    tone = PastelTone.Apricot,
+                                    selected = selectedTab == 2,
+                                    onClick = { selectedTab = 2 },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "audits_stat_review"
+                                )
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                PastelStatCard(
+                                    label = "Upcoming",
+                                    value = "$upcomingCount",
+                                    subtitle = "Planned",
+                                    icon = Icons.Rounded.EventNote,
+                                    tone = PastelTone.Periwinkle,
+                                    selected = selectedTab == 3,
+                                    onClick = { selectedTab = 3 },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "audits_stat_upcoming"
+                                )
+                                PastelStatCard(
+                                    label = "Completed",
+                                    value = "$completedCount",
+                                    subtitle = "Approved",
+                                    icon = Icons.Rounded.CheckCircleOutline,
+                                    tone = PastelTone.Mint,
+                                    selected = selectedTab == 4,
+                                    onClick = { selectedTab = 4 },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "audits_stat_completed"
+                                )
+                                PastelStatCard(
+                                    label = "Closed",
+                                    value = "$closedCount",
+                                    subtitle = "Archived",
+                                    icon = Icons.Rounded.Archive,
+                                    tone = PastelTone.Rose,
+                                    selected = selectedTab == 5,
+                                    onClick = { selectedTab = 5 },
+                                    modifier = Modifier.weight(1f),
+                                    testTag = "audits_stat_closed"
+                                )
+                            }
+                        }
+                    }
+
+                    // Expandable Icon Search / Filter / Sort / Icon-Only Reset Bar
+                    item {
+                        ExpandableSearchFilterSortBar(
+                            summaryText = "${pageFiltered.size} of ${audits.size} audits shown",
+                            searchQuery = query,
+                            onSearchChange = { query = it },
+                            searchPlaceholder = "Search code, title, department, lead…",
+                            filterGroups = listOf(
+                                FilterGroupSpec(
+                                    label = "Audit Type",
+                                    options = listOf("All", "Financial", "Performance", "Compliance", "IT", "Forensic"),
+                                    selected = typeFilter,
+                                    onSelect = { typeFilter = it }
+                                ),
+                                FilterGroupSpec(
+                                    label = "Priority",
+                                    options = listOf("All", "Critical", "High", "Medium", "Low"),
+                                    selected = priorityFilter,
+                                    onSelect = { priorityFilter = it }
+                                ),
+                                FilterGroupSpec(
+                                    label = "Department",
+                                    options = deptOptions,
+                                    selected = deptFilter,
+                                    onSelect = { deptFilter = it }
+                                )
+                            ),
+                            sortOptions = listOf("Risk Score (High-Low)", "Progress (High-Low)", "Budget (High-Low)", "Start Date", "Title (A-Z)"),
+                            selectedSort = sortBy,
+                            defaultSort = "Risk Score (High-Low)",
+                            onSortSelect = { sortBy = it },
+                            onResetAll = {
                                 query = ""
                                 typeFilter = "All"
                                 priorityFilter = "All"
                                 deptFilter = "All"
                                 sortBy = "Risk Score (High-Low)"
-                            }
+                            },
+                            testTagPrefix = "audits"
                         )
                     }
-                } else {
-                    items(filtered, key = { it.id }) { audit ->
-                        AuditItemCard(audit = audit, onClick = { onOpenAudit(audit.id) })
+
+                    if (pageFiltered.isEmpty()) {
+                        item {
+                            EmptyStateCard(
+                                icon = Icons.Rounded.SearchOff,
+                                title = "No matching audits",
+                                subtitle = "Adjust your search, lifecycle tab, or filters.",
+                                actionLabel = "Reset filters",
+                                onActionClick = {
+                                    selectedTab = 0
+                                    query = ""
+                                    typeFilter = "All"
+                                    priorityFilter = "All"
+                                    deptFilter = "All"
+                                    sortBy = "Risk Score (High-Low)"
+                                }
+                            )
+                        }
+                    } else {
+                        items(pageFiltered, key = { it.id }) { audit ->
+                            AuditItemCard(audit = audit, onClick = { onOpenAudit(audit.id) })
+                        }
                     }
                 }
             }
@@ -238,6 +357,7 @@ fun AuditsScreen(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(18.dp)
+                    .demoHighlight("audits_create_fab", RoundedCornerShape(16.dp))
                     .testTag("create_audit_fab")
             ) {
                 Icon(Icons.Rounded.Add, contentDescription = "Create new audit")

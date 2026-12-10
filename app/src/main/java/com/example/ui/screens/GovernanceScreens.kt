@@ -73,12 +73,17 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ExpandableSearchFilterSortBar
 import com.example.ui.components.FilterGroupSpec
 import com.example.ui.components.FormatUtils
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.auditFilterChipColors
 import com.example.ui.components.isDarkSurface
+import com.example.ui.demo.WorkflowDemoCatalog
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoMetricStyle
@@ -174,10 +179,15 @@ fun CommitteesScreen(
             }
         }
     ) { innerPadding ->
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "committees",
+            modifier = Modifier.padding(innerPadding)
+        ) { pageIndex ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
+            modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 84.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -220,7 +230,7 @@ fun CommitteesScreen(
                     EmptyStateCard(icon = Icons.Rounded.Gavel, title = "No matching committees", subtitle = "Reset filters to view all constituted committees.")
                 }
             } else {
-                when (selectedTab) {
+                when (pageIndex) {
                     // TAB 0: COMMITTEES DIRECTORY
                     0 -> items(filtered, key = { "c_${it.id}" }) { com ->
                         AuditCard(
@@ -302,6 +312,7 @@ fun CommitteesScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -468,11 +479,18 @@ fun ReturnsScreen(
             }
         }
     ) { innerPadding ->
-        when (selectedTab) {
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "returns",
+            modifier = Modifier.padding(innerPadding)
+        ) { pageIndex ->
+        when (pageIndex) {
             // TAB 0: DEPARTMENT RETURNS
             0 -> {
                 LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -601,6 +619,7 @@ fun ReturnsScreen(
                     }
                 }
             }
+        }
         }
     }
 
@@ -773,9 +792,16 @@ fun UsersPermissionsScreen(
             }
         }
     ) { innerPadding ->
-        if (selectedTab == 0) {
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "users",
+            modifier = Modifier.padding(innerPadding)
+        ) { pageIndex ->
+        if (pageIndex == 0) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -842,7 +868,7 @@ fun UsersPermissionsScreen(
         } else {
             val activeRole = rolePermissions.find { it.roleKey == selectedRoleKey } ?: rolePermissions.firstOrNull()
             LazyColumn(
-                modifier = Modifier.fillMaxSize().padding(innerPadding),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -903,6 +929,7 @@ fun UsersPermissionsScreen(
                 }
             }
         }
+        }
     }
 }
 
@@ -914,6 +941,8 @@ fun UsersPermissionsScreen(
 @Composable
 fun ProjectGuideScreen(
     onNavigateModule: (String) -> Unit,
+    onLaunchSingleDemo: (String) -> Unit = {},
+    onLaunchAllDemos: () -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -996,99 +1025,159 @@ fun ProjectGuideScreen(
             }
         }
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            item {
-                ExpandableSearchFilterSortBar(
-                    summaryText = when (selectedTab) {
-                        0 -> "${pagesCatalog.size} AMS modules documented"
-                        1 -> "${playbooks.size} step-by-step playbooks"
-                        else -> "${roleGuides.size} governance roles"
-                    },
-                    searchQuery = searchQuery,
-                    onSearchChange = { searchQuery = it },
-                    searchPlaceholder = "Search pages, workflows, offline sync, roles…",
-                    filterGroups = if (selectedTab == 0) listOf(
-                        FilterGroupSpec(
-                            label = "Area",
-                            options = listOf("All", "Core", "Planning", "Execution", "Assurance", "Knowledge", "Governance", "Admin"),
-                            selected = areaFilter,
-                            onSelect = { areaFilter = it }
-                        )
-                    ) else emptyList(),
-                    onResetAll = {
-                        searchQuery = ""
-                        areaFilter = "All"
-                    },
-                    testTagPrefix = "guide"
-                )
-            }
-
-            when (selectedTab) {
-                0 -> {
-                    val filteredPages = pagesCatalog.filter { p ->
-                        val matchesArea = areaFilter == "All" || p.area == areaFilter
-                        val matchesQ = searchQuery.isBlank() || p.name.contains(searchQuery, true) || p.summary.contains(searchQuery, true)
-                        matchesArea && matchesQ
-                    }
-                    items(filteredPages, key = { it.name }) { mod ->
-                        AuditCard(shape = RoundedCornerShape(16.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(mod.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    CodePill(mod.area)
-                                }
-                                Text(mod.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                OutlinedButton(onClick = { onNavigateModule(mod.moduleKey) }, shape = RoundedCornerShape(10.dp)) {
-                                    Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Open ${mod.name}")
-                                }
-                            }
-                        }
-                    }
+        val allWorkflows = WorkflowDemoCatalog.allWorkflows
+        val dark = isDarkSurface()
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "guide",
+            modifier = Modifier.padding(innerPadding)
+        ) { pageIndex ->
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item {
+                    ExpandableSearchFilterSortBar(
+                        summaryText = when (pageIndex) {
+                            0 -> "${pagesCatalog.size} AMS modules documented"
+                            1 -> "${allWorkflows.size} interactive workflow demos"
+                            else -> "${roleGuides.size} governance roles"
+                        },
+                        searchQuery = searchQuery,
+                        onSearchChange = { searchQuery = it },
+                        searchPlaceholder = "Search pages, workflows, offline sync, roles…",
+                        filterGroups = if (pageIndex == 0) listOf(
+                            FilterGroupSpec(
+                                label = "Area",
+                                options = listOf("All", "Core", "Planning", "Execution", "Assurance", "Knowledge", "Governance", "Admin"),
+                                selected = areaFilter,
+                                onSelect = { areaFilter = it }
+                            )
+                        ) else emptyList(),
+                        onResetAll = {
+                            searchQuery = ""
+                            areaFilter = "All"
+                        },
+                        testTagPrefix = "guide"
+                    )
                 }
-                1 -> {
-                    val filteredPlaybooks = playbooks.filter {
-                        searchQuery.isBlank() || it.title.contains(searchQuery, true) || it.summary.contains(searchQuery, true)
-                    }
-                    items(filteredPlaybooks, key = { it.step }) { item ->
-                        AuditCard(shape = RoundedCornerShape(18.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Box(
-                                        modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(item.step, style = MonoCodeStyle.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+                when (pageIndex) {
+                    0 -> {
+                        val filteredPages = pagesCatalog.filter { p ->
+                            val matchesArea = areaFilter == "All" || p.area == areaFilter
+                            val matchesQ = searchQuery.isBlank() || p.name.contains(searchQuery, true) || p.summary.contains(searchQuery, true)
+                            matchesArea && matchesQ
+                        }
+                        items(filteredPages, key = { it.name }) { mod ->
+                            AuditCard(shape = RoundedCornerShape(16.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(mod.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        CodePill(mod.area)
                                     }
-                                    Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                }
-                                Text(item.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                OutlinedButton(onClick = { onNavigateModule(item.moduleKey) }, shape = RoundedCornerShape(10.dp)) {
-                                    Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(item.actionLabel)
+                                    Text(mod.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    OutlinedButton(onClick = { onNavigateModule(mod.moduleKey) }, shape = RoundedCornerShape(10.dp)) {
+                                        Icon(Icons.AutoMirrored.Rounded.MenuBook, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Open ${mod.name}")
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                else -> {
-                    val filteredRoles = roleGuides.filter {
-                        searchQuery.isBlank() || it.first.contains(searchQuery, true) || it.third.contains(searchQuery, true)
-                    }
-                    items(filteredRoles, key = { it.first }) { (roleName, scope, desc) ->
-                        AuditCard(shape = RoundedCornerShape(16.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(roleName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    StatusBadge(scope)
+                    1 -> {
+                        item {
+                            Button(
+                                onClick = onLaunchAllDemos,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("guide_demo_all_btn")
+                            ) {
+                                Icon(Icons.Rounded.PlaylistPlay, contentDescription = null, modifier = Modifier.size(20.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Demo All ${allWorkflows.size} Workflows (Live Auto-Play)", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                        val filteredWorkflows = allWorkflows.filter { wf ->
+                            searchQuery.isBlank() ||
+                                wf.title.contains(searchQuery, true) ||
+                                wf.intro.contains(searchQuery, true) ||
+                                wf.roles.any { it.contains(searchQuery, true) }
+                        }
+                        items(filteredWorkflows, key = { it.id }) { wf ->
+                            val set = wf.tone.colors
+                            val iconBg = if (dark) set.iconBgDark else set.iconBgLight
+                            val ink = if (dark) set.inkDark else set.inkLight
+                            AuditCard(shape = RoundedCornerShape(18.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(iconBg),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(Icons.Rounded.PlayCircle, contentDescription = null, tint = ink, modifier = Modifier.size(20.dp))
+                                            }
+                                            Text(wf.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        }
+                                        CodePill("${wf.steps.size} steps")
+                                    }
+                                    Text(wf.intro, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${wf.roles.joinToString(" · ")} · ${wf.duration}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Button(
+                                            onClick = { onLaunchSingleDemo(wf.id) },
+                                            shape = RoundedCornerShape(10.dp),
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            modifier = Modifier.testTag("guide_run_demo_${wf.id}")
+                                        ) {
+                                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Demo", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
                                 }
-                                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                    else -> {
+                        val filteredRoles = roleGuides.filter {
+                            searchQuery.isBlank() || it.first.contains(searchQuery, true) || it.third.contains(searchQuery, true)
+                        }
+                        items(filteredRoles, key = { it.first }) { (roleName, scope, desc) ->
+                            AuditCard(shape = RoundedCornerShape(16.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(roleName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        StatusBadge(scope)
+                                    }
+                                    Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }

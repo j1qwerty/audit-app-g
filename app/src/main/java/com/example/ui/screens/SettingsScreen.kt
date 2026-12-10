@@ -82,6 +82,7 @@ import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.auditFilterChipColors
 import com.example.ui.theme.AuditStatusColors
@@ -157,7 +158,14 @@ fun SettingsScreen(
             onSelect = { selectedTab = it }
         )
 
-        when (selectedTab) {
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "settings",
+            modifier = Modifier.weight(1f)
+        ) { pageIndex ->
+            when (pageIndex) {
             // =========================================================
             // TAB 0: OFFLINE & SYNC (Full Offline Sync + Offline Docs)
             // =========================================================
@@ -685,6 +693,7 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
         }
     }
 }

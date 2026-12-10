@@ -76,6 +76,7 @@ import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.auditFilterChipColors
 import com.example.ui.components.auditSearchFieldColors
 import com.example.ui.theme.AuditStatusColors
@@ -221,69 +222,77 @@ fun AuditDetailScreen(
             onSelect = { selectedTab = it }
         )
 
-        when (selectedTab) {
-            0 -> OverviewTab(
-                audit = audit,
-                canApprove = canApprove,
-                canExecute = canExecute,
-                onUpdateStatus = onUpdateAuditStatus
-            )
-            1 -> RecordRequestsTab(
-                requests = recordRequests,
-                canExecute = canExecute,
-                onAddRequest = { showNewRequestSheet = true },
-                onMarkFulfilled = { req ->
-                    val idx = recordRequests.indexOfFirst { it.id == req.id }
-                    if (idx >= 0) {
-                        recordRequests[idx] = req.copy(status = "Fulfilled", sharedDocsCount = req.sharedDocsCount + 1)
+        SwipeableTabContent(
+            tabCount = tabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "audit_detail",
+            modifier = Modifier.weight(1f)
+        ) { pageIndex ->
+            when (pageIndex) {
+                0 -> OverviewTab(
+                    audit = audit,
+                    canApprove = canApprove,
+                    canExecute = canExecute,
+                    onUpdateStatus = onUpdateAuditStatus
+                )
+                1 -> RecordRequestsTab(
+                    requests = recordRequests,
+                    canExecute = canExecute,
+                    onAddRequest = { showNewRequestSheet = true },
+                    onMarkFulfilled = { req ->
+                        val idx = recordRequests.indexOfFirst { it.id == req.id }
+                        if (idx >= 0) {
+                            recordRequests[idx] = req.copy(status = "Fulfilled", sharedDocsCount = req.sharedDocsCount + 1)
+                        }
                     }
-                }
-            )
-            2 -> ChecklistTab(
-                items = checklist,
-                canExecute = canExecute,
-                onToggle = onToggleChecklist
-            )
-            3 -> EvidenceTab(
-                evidence = evidence,
-                canAdd = canExecute,
-                onAddEvidenceClick = { showNewEvidenceSheet = true }
-            )
-            4 -> AuditFindingsTab(
-                findings = findings,
-                canRaise = canExecute,
-                onRaiseClick = { showNewFindingSheet = true }
-            )
-            5 -> CorrectiveActionsTab(
-                observations = auditObservations,
-                findings = findings
-            )
-            6 -> WorkpapersTab(
-                workpapers = workpapers,
-                canAdd = canExecute,
-                onAddWorkpaperClick = { showNewWorkpaperSheet = true }
-            )
-            7 -> ReviewAndApprovalTab(
-                audit = audit,
-                checklist = checklist,
-                workpapers = workpapers,
-                findings = findings,
-                canExecute = canExecute,
-                canApprove = canApprove,
-                onUpdateStatus = onUpdateAuditStatus
-            )
-            8 -> AuditPaperworkTab(audit = audit)
-            else -> DiscussionTab(
-                comments = comments,
-                draft = commentDraft,
-                onDraftChange = { commentDraft = it },
-                onSend = {
-                    if (commentDraft.isNotBlank()) {
-                        onAddComment(commentDraft)
-                        commentDraft = ""
+                )
+                2 -> ChecklistTab(
+                    items = checklist,
+                    canExecute = canExecute,
+                    onToggle = onToggleChecklist
+                )
+                3 -> EvidenceTab(
+                    evidence = evidence,
+                    canAdd = canExecute,
+                    onAddEvidenceClick = { showNewEvidenceSheet = true }
+                )
+                4 -> AuditFindingsTab(
+                    findings = findings,
+                    canRaise = canExecute,
+                    onRaiseClick = { showNewFindingSheet = true }
+                )
+                5 -> CorrectiveActionsTab(
+                    observations = auditObservations,
+                    findings = findings
+                )
+                6 -> WorkpapersTab(
+                    workpapers = workpapers,
+                    canAdd = canExecute,
+                    onAddWorkpaperClick = { showNewWorkpaperSheet = true }
+                )
+                7 -> ReviewAndApprovalTab(
+                    audit = audit,
+                    checklist = checklist,
+                    workpapers = workpapers,
+                    findings = findings,
+                    canExecute = canExecute,
+                    canApprove = canApprove,
+                    onUpdateStatus = onUpdateAuditStatus
+                )
+                8 -> AuditPaperworkTab(audit = audit)
+                else -> DiscussionTab(
+                    comments = comments,
+                    draft = commentDraft,
+                    onDraftChange = { commentDraft = it },
+                    onSend = {
+                        if (commentDraft.isNotBlank()) {
+                            onAddComment(commentDraft)
+                            commentDraft = ""
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 

@@ -81,3 +81,78 @@ object AuditStatusColors {
     val OfflineAccent = Color(0xFFF59E0B)
     val OfflineSurface = Color(0xFF2A1836)
 }
+
+data class PastelColorSet(
+    val containerLight: Color,
+    val iconBgLight: Color,
+    val borderLight: Color,
+    val inkLight: Color,
+    val containerDark: Color,
+    val iconBgDark: Color,
+    val borderDark: Color,
+    val inkDark: Color
+)
+
+object AuditPastelPalette {
+    val Lavender = PastelColorSet(
+        containerLight = Color(0xFFF4EEFB),
+        iconBgLight = Color(0xFFE5D4F7),
+        borderLight = Color(0xFFD9C3F0),
+        inkLight = Color(0xFF663399),
+        containerDark = Color(0xFF2A1C3C),
+        iconBgDark = Color(0xFF3E2958),
+        borderDark = Color(0xFF533975),
+        inkDark = Color(0xFFD9B8FF)
+    )
+    val Sky = PastelColorSet(
+        containerLight = Color(0xFFECF6FF),
+        iconBgLight = Color(0xFFD2E9FF),
+        borderLight = Color(0xFFBEDDFC),
+        inkLight = Color(0xFF0A5CA8),
+        containerDark = Color(0xFF13273E),
+        iconBgDark = Color(0xFF1C3B5E),
+        borderDark = Color(0xFF2A517D),
+        inkDark = Color(0xFF7EC1FF)
+    )
+    val Apricot = PastelColorSet(
+        containerLight = Color(0xFFFFF4E6),
+        iconBgLight = Color(0xFFFFE4C4),
+        borderLight = Color(0xFFF8D6AC),
+        inkLight = Color(0xFFB35600),
+        containerDark = Color(0xFF332211),
+        iconBgDark = Color(0xFF4F3419),
+        borderDark = Color(0xFF6A4622),
+        inkDark = Color(0xFFFFC478)
+    )
+    val Rose = PastelColorSet(
+        containerLight = Color(0xFFFFEDF3),
+        iconBgLight = Color(0xFFFFD6E4),
+        borderLight = Color(0xFFF8BFD3),
+        inkLight = Color(0xFFB5174B),
+        containerDark = Color(0xFF381624),
+        iconBgDark = Color(0xFF542236),
+        borderDark = Color(0xFF702E49),
+        inkDark = Color(0xFFFF8BB2)
+    )
+    val Mint = PastelColorSet(
+        containerLight = Color(0xFFEBF9F2),
+        iconBgLight = Color(0xFFCFF3E2),
+        borderLight = Color(0xFFB6E8D0),
+        inkLight = Color(0xFF0A7551),
+        containerDark = Color(0xFF112C23),
+        iconBgDark = Color(0xFF1A4335),
+        borderDark = Color(0xFF255B48),
+        inkDark = Color(0xFF68E8B7)
+    )
+    val Periwinkle = PastelColorSet(
+        containerLight = Color(0xFFEFF1FF),
+        iconBgLight = Color(0xFFDBE0FF),
+        borderLight = Color(0xFFC5CEFC),
+        inkLight = Color(0xFF3D45B2),
+        containerDark = Color(0xFF1B1F3F),
+        iconBgDark = Color(0xFF2B3161),
+        borderDark = Color(0xFF3C4482),
+        inkDark = Color(0xFFA7B0FF)
+    )
+}
+

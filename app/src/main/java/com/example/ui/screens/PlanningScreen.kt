@@ -77,8 +77,10 @@ import com.example.ui.components.FilterGroupSpec
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.auditFilterChipColors
+import com.example.ui.components.demoHighlight
 import com.example.ui.components.isDarkSurface
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
@@ -261,7 +263,9 @@ fun PlanningScreen(
                     },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("planning_primary_fab")
+                    modifier = Modifier
+                        .demoHighlight("planning_fab", RoundedCornerShape(16.dp))
+                        .testTag("planning_primary_fab")
                 ) {
                     Icon(
                         Icons.Rounded.Add,
@@ -276,7 +280,13 @@ fun PlanningScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
+            SwipeableTabContent(
+                tabCount = topTabs.size,
+                selectedIndex = selectedTab,
+                onSelectIndex = { selectedTab = it },
+                screenKey = "planning"
+            ) { pageIndex ->
+                when (pageIndex) {
                 // =========================================================
                 // TAB 0: ANNUAL PLAN
                 // =========================================================
@@ -1244,6 +1254,7 @@ fun PlanningScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

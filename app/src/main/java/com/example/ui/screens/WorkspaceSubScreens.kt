@@ -65,6 +65,7 @@ import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.auditSearchFieldColors
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
@@ -184,7 +185,14 @@ fun DepartmentsSubScreen(
         SubScreenHeader("Departments & System Study", "${departments.size} departments · ${officeDirectory.size} offices · ${systemStudies.size} studies", onBack)
         ModuleTopTabs(tabs = topTabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
 
-        when (selectedTab) {
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "departments",
+            modifier = Modifier.weight(1f)
+        ) { pageIndex ->
+            when (pageIndex) {
             // TAB 0: DEPARTMENT LIST
             0 -> {
                 val filteredDepts = remember(departments, deptQuery, deptRiskFilter, deptSort) {
@@ -389,6 +397,7 @@ fun DepartmentsSubScreen(
                 }
             }
         }
+        }
     }
 
     selectedDept?.let { dept ->
@@ -509,73 +518,103 @@ fun NoticesSubScreen(
         SubScreenHeader("Official Notices & Circulars", "${notices.count { !it.isRead }} unread · tap any notice to acknowledge", onBack)
         ModuleTopTabs(tabs = topTabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
 
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            item {
-                ExpandableSearchFilterSortBar(
-                    summaryText = "${filtered.size} notices shown",
-                    searchQuery = searchQuery,
-                    onSearchChange = { searchQuery = it },
-                    searchPlaceholder = "Search reference no., notice title, body…",
-                    filterGroups = listOf(
-                        FilterGroupSpec(
-                            label = "Category",
-                            options = cats,
-                            selected = categoryFilter,
-                            onSelect = { categoryFilter = it }
-                        ),
-                        FilterGroupSpec(
-                            label = "Read Status",
-                            options = listOf("All", "Unread", "Read"),
-                            selected = readFilter,
-                            onSelect = { readFilter = it }
-                        )
-                    ),
-                    onResetAll = {
-                        searchQuery = ""
-                        categoryFilter = "All"
-                        readFilter = "All"
-                    },
-                    testTagPrefix = "notices"
-                )
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "notices",
+            modifier = Modifier.weight(1f)
+        ) { pageIndex ->
+            val pageFiltered = remember(notices, pageIndex, searchQuery, categoryFilter, readFilter) {
+                val base = when (pageIndex) {
+                    2 -> notices.filter { it.issuedBy.contains("Director", true) || it.issuedBy.contains("Admin", true) }
+                    3 -> notices.take(1)
+                    4 -> emptyList()
+                    else -> notices
+                }
+                base.filter { n ->
+                    val matchesCat = categoryFilter == "All" || n.category == categoryFilter
+                    val matchesRead = when (readFilter) {
+                        "Unread" -> !n.isRead
+                        "Read" -> n.isRead
+                        else -> true
+                    }
+                    val matchesQ = searchQuery.isBlank() ||
+                        n.title.contains(searchQuery, true) ||
+                        n.referenceNo.contains(searchQuery, true) ||
+                        n.body.contains(searchQuery, true)
+                    matchesCat && matchesRead && matchesQ
+                }
             }
-            if (filtered.isEmpty()) {
+
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 item {
-                    EmptyStateCard(
-                        icon = Icons.Rounded.Campaign,
-                        title = "No notices in this folder",
-                        subtitle = if (selectedTab == 4) "No cancelled circulars on record." else "Reset filters or switch tabs."
+                    ExpandableSearchFilterSortBar(
+                        summaryText = "${pageFiltered.size} notices shown",
+                        searchQuery = searchQuery,
+                        onSearchChange = { searchQuery = it },
+                        searchPlaceholder = "Search reference no., notice title, body…",
+                        filterGroups = listOf(
+                            FilterGroupSpec(
+                                label = "Category",
+                                options = cats,
+                                selected = categoryFilter,
+                                onSelect = { categoryFilter = it }
+                            ),
+                            FilterGroupSpec(
+                                label = "Read Status",
+                                options = listOf("All", "Unread", "Read"),
+                                selected = readFilter,
+                                onSelect = { readFilter = it }
+                            )
+                        ),
+                        onResetAll = {
+                            searchQuery = ""
+                            categoryFilter = "All"
+                            readFilter = "All"
+                        },
+                        testTagPrefix = "notices"
                     )
                 }
-            } else {
-                items(filtered, key = { it.id }) { notice ->
-                    AuditCard(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(16.dp),
-                        elevation = 6.dp,
-                        containerColor = if (!notice.isRead) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surface,
-                        borderColor = if (!notice.isRead) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline,
-                        onClick = { if (!notice.isRead) onMarkRead(notice.id) }
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.Campaign, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
-                                    CodePill(notice.referenceNo)
-                                    StatusBadge(label = notice.category)
+                if (pageFiltered.isEmpty()) {
+                    item {
+                        EmptyStateCard(
+                            icon = Icons.Rounded.Campaign,
+                            title = "No notices in this folder",
+                            subtitle = if (pageIndex == 4) "No cancelled circulars on record." else "Reset filters or switch tabs."
+                        )
+                    }
+                } else {
+                    items(pageFiltered, key = { it.id }) { notice ->
+                        AuditCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            elevation = 6.dp,
+                            containerColor = if (!notice.isRead) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f) else MaterialTheme.colorScheme.surface,
+                            borderColor = if (!notice.isRead) MaterialTheme.colorScheme.primary.copy(alpha = 0.5f) else MaterialTheme.colorScheme.outline,
+                            onClick = { if (!notice.isRead) onMarkRead(notice.id) }
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Rounded.Campaign, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(16.dp))
+                                        CodePill(notice.referenceNo)
+                                        StatusBadge(label = notice.category)
+                                    }
+                                    if (!notice.isRead) StatusBadge(label = "Unread", showDot = true)
                                 }
-                                if (!notice.isRead) StatusBadge(label = "Unread", showDot = true)
+                                Text(notice.title, style = MaterialTheme.typography.titleSmall)
+                                Text(notice.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(
+                                    text = "Issued by ${notice.issuedBy} · ${notice.issuedAt} · Audience: ${notice.targetRoles}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
                             }
-                            Text(notice.title, style = MaterialTheme.typography.titleSmall)
-                            Text(notice.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                text = "Issued by ${notice.issuedBy} · ${notice.issuedAt} · Audience: ${notice.targetRoles}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
                     }
                 }
@@ -781,7 +820,14 @@ fun ActivityLogSubScreen(
         SubScreenHeader("Activity & Login Audit Trail", "${logs.size} events · ${loginEvents.size} sign-in sessions", onBack)
         ModuleTopTabs(tabs = topTabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
 
-        when (selectedTab) {
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "activity",
+            modifier = Modifier.weight(1f)
+        ) { pageIndex ->
+            when (pageIndex) {
             0 -> {
                 val filteredLogs = remember(logs, searchQuery, entityFilter) {
                     logs.filter { l ->
@@ -942,6 +988,7 @@ fun ActivityLogSubScreen(
                     }
                 }
             }
+        }
         }
     }
 }

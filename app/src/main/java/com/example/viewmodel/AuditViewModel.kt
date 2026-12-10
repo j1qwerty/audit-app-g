@@ -244,6 +244,18 @@ class AuditViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun demoToggleFirstChecklist(auditId: String) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            val items = repository.observeChecklist(auditId).first()
+            val target = items.firstOrNull { it.status != "Completed" } ?: items.firstOrNull()
+            if (target != null) {
+                repository.cycleChecklistStatus(target, actor)
+                showMessage("Demo: updated checklist item '${target.item.take(36)}'")
+            }
+        }
+    }
+
     fun updateAuditStatus(audit: AuditEntity, newStatus: String) {
         val actor = currentUser.value?.name ?: "Audit Officer"
         viewModelScope.launch {

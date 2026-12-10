@@ -1,7 +1,9 @@
 package com.example
 
+import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.BorderStroke
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
@@ -70,6 +73,7 @@ import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -79,12 +83,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -93,6 +100,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -100,13 +108,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.data.UserEntity
+import com.example.ui.components.LocalDemoHighlightTarget
+import com.example.ui.components.LocalDemoTabCommand
 import com.example.ui.components.OfflineModeBanner
 import com.example.ui.components.SyncStatusPill
 import com.example.ui.components.UserAvatar
+import com.example.ui.components.demoHighlight
+import com.example.ui.demo.ActiveDemoState
+import com.example.ui.demo.DemoStepAction
+import com.example.ui.demo.WorkflowDemoCatalog
+import com.example.ui.demo.WorkflowDemoOverlay
+import com.example.ui.demo.WorkflowDemosHubScreen
 import com.example.ui.screens.ActivityLogSubScreen
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuditDetailScreen
 import com.example.ui.screens.AuditsScreen
+import com.example.ui.screens.ChatHubScreen
 import com.example.ui.screens.CommitteesScreen
 import com.example.ui.screens.DashboardScreen
 import com.example.ui.screens.DepartmentsSubScreen
@@ -114,8 +131,8 @@ import com.example.ui.screens.DocumentViewerSheet
 import com.example.ui.screens.DocumentsHubScreen
 import com.example.ui.screens.FindingsComplianceScreen
 import com.example.ui.screens.LoginScreen
-import com.example.ui.screens.MessagesSubScreen
 import com.example.ui.screens.NoticesSubScreen
+import com.example.ui.screens.NotificationDrawerOverlay
 import com.example.ui.screens.PlanningScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProjectGuideScreen
@@ -130,7 +147,9 @@ import com.example.ui.theme.Thistle600
 import com.example.ui.theme.Thistle800
 import com.example.ui.theme.Thistle900
 import com.example.viewmodel.AuditViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.UUID
 
 private data class NavTab(
     val label: String,
@@ -229,11 +248,21 @@ fun AuditManagerApp(
         return
     }
 
+    val context = LocalContext.current
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var activeAuditId by rememberSaveable { mutableStateOf<String?>(null) }
     var activeSubModule by rememberSaveable { mutableStateOf<String?>(null) }
+    var showNotificationDrawer by remember { mutableStateOf(false) }
+    var lastBackPressAt by remember { mutableLongStateOf(0L) }
+    var demoState by remember { mutableStateOf(ActiveDemoState()) }
+    val latestDemoState by rememberUpdatedState(demoState)
 
     val unreadNotifCount = remember(notifications) { notifications.count { !it.isRead } }
+    val unreadChatCount = remember(messages, user.name) {
+        messages.groupBy { it.threadId }.values.count { thread ->
+            thread.lastOrNull()?.senderName != user.name
+        }
+    }
     val pendingAnomalyCount = remember(flaggedTransactions) { flaggedTransactions.count { it.reviewStatus == "Pending review" } }
     val offlineDocsCount = remember(documents) { documents.count { it.isDownloadedOffline } }
 
@@ -266,6 +295,406 @@ fun AuditManagerApp(
         }
     }
 
+    fun startWorkflowDemoQueue(queue: List<com.example.ui.demo.WorkflowDemoDefinition>) {
+        if (queue.isEmpty()) return
+        showNotificationDrawer = false
+        scope.launch { drawerState.close() }
+        val firstFlow = queue.first()
+        val firstStep = firstFlow.steps.firstOrNull()
+        demoState = ActiveDemoState(
+            queue = queue,
+            currentFlowIndex = 0,
+            currentStepIndex = 0,
+            isPaused = false,
+            speed = demoState.speed.takeIf { it > 0f } ?: 1f,
+            isComplete = false,
+            statusMessage = firstStep?.message ?: "Starting live demonstration…",
+            actorRole = firstStep?.actorRole ?: "System",
+            highlightTarget = null,
+            tabCommand = null,
+            loginRolePreviewKey = null,
+            preDemoUserId = user.id,
+            stepNonce = demoState.stepNonce + 1
+        )
+    }
+
+    fun launchSingleDemo(workflowId: String) {
+        WorkflowDemoCatalog.byId(workflowId)?.let { startWorkflowDemoQueue(listOf(it)) }
+    }
+
+    fun launchAllDemos() {
+        startWorkflowDemoQueue(WorkflowDemoCatalog.allWorkflows)
+    }
+
+    fun stopDemo() {
+        val restoreUserId = demoState.preDemoUserId
+        showNotificationDrawer = false
+        demoState = ActiveDemoState()
+        if (restoreUserId != null && restoreUserId != currentUser?.id) {
+            viewModel.signIn(restoreUserId)
+        }
+    }
+
+    fun stepDemoBy(delta: Int) {
+        val state = demoState
+        if (!state.isActive || state.queue.isEmpty()) return
+        var flowIdx = state.currentFlowIndex
+        var stepIdx = state.currentStepIndex + delta
+        if (delta > 0) {
+            val flowSteps = state.queue.getOrNull(flowIdx)?.steps?.size ?: 0
+            if (stepIdx >= flowSteps) {
+                flowIdx += 1
+                stepIdx = 0
+            }
+            if (flowIdx >= state.queue.size) {
+                demoState = state.copy(
+                    isComplete = true,
+                    highlightTarget = null,
+                    loginRolePreviewKey = null,
+                    statusMessage = "All selected workflow demonstrations completed!"
+                )
+                return
+            }
+        } else if (delta < 0) {
+            if (stepIdx < 0) {
+                if (flowIdx > 0) {
+                    flowIdx -= 1
+                    stepIdx = (state.queue[flowIdx].steps.size - 1).coerceAtLeast(0)
+                } else {
+                    stepIdx = 0
+                }
+            }
+        }
+        val nextStep = state.queue.getOrNull(flowIdx)?.steps?.getOrNull(stepIdx)
+        demoState = state.copy(
+            currentFlowIndex = flowIdx,
+            currentStepIndex = stepIdx,
+            isComplete = false,
+            loginRolePreviewKey = null,
+            statusMessage = nextStep?.message ?: "",
+            actorRole = nextStep?.actorRole ?: "System",
+            stepNonce = state.stepNonce + 1
+        )
+    }
+
+    fun executeDemoMutation(mutationKey: String) {
+        val hfwDept = departments.firstOrNull { it.name.contains("Health", true) } ?: departments.firstOrNull()
+        val seniorUser = users.firstOrNull { it.role == "senior" } ?: user
+        val targetAudit = activeAuditId?.let { id -> audits.find { it.id == id } }
+            ?: audits.firstOrNull { it.status == "In Progress" }
+            ?: audits.firstOrNull()
+
+        when (mutationKey) {
+            "create_demo_preaudit" -> {
+                if (hfwDept != null) {
+                    viewModel.createAudit(
+                        title = "Demo Linked Pre-Audit — Health & Family Welfare",
+                        type = "Compliance",
+                        department = hfwDept,
+                        priority = "High",
+                        leadAuditor = seniorUser,
+                        budgetLakh = 14.5
+                    )
+                }
+            }
+            "create_demo_financial_audit" -> {
+                if (hfwDept != null) {
+                    viewModel.createAudit(
+                        title = "Demo Financial Audit — District Treasury Vouchers",
+                        type = "Financial",
+                        department = hfwDept,
+                        priority = "High",
+                        leadAuditor = seniorUser,
+                        budgetLakh = 18.0
+                    )
+                }
+            }
+            "toggle_first_checklist" -> {
+                targetAudit?.let { viewModel.demoToggleFirstChecklist(it.id) }
+            }
+            "upload_demo_evidence" -> {
+                targetAudit?.let {
+                    viewModel.addAuditEvidence(
+                        auditId = it.id,
+                        name = "demo-evidence-vouchers.txt",
+                        description = "Live Demo: Certified treasury voucher register extract verified during fieldwork."
+                    )
+                }
+            }
+            "add_demo_workpaper" -> {
+                targetAudit?.let {
+                    viewModel.addWorkpaper(
+                        auditId = it.id,
+                        refCode = "WP-DEMO-${(10..99).random()}",
+                        title = "Demo QA Voucher Sample Cross-Check",
+                        remarks = "Verified 25 high-value PFMS disbursements against cashbook entries."
+                    )
+                }
+            }
+            "raise_demo_finding" -> {
+                targetAudit?.let {
+                    viewModel.createFinding(
+                        audit = it,
+                        title = "Demo finding: missing verification register",
+                        category = "Financial Control",
+                        severity = "High",
+                        amountLakh = 25.0,
+                        description = "Physical asset and payment verification register was not produced during sample check."
+                    )
+                }
+            }
+            "submit_demo_finding_response" -> {
+                val openFinding = findings.firstOrNull { it.status == "Open" } ?: findings.firstOrNull()
+                openFinding?.let {
+                    viewModel.respondToFinding(
+                        finding = it,
+                        responseText = "Demo ATR: Verification register requisitioned from DDO office and attached for verification.",
+                        newStatus = "Action Planned"
+                    )
+                }
+            }
+            "resolve_demo_observation" -> {
+                val openObs = observations.firstOrNull { it.status != "Resolved" } ?: observations.firstOrNull()
+                openObs?.let {
+                    viewModel.resolveObservation(
+                        observation = it,
+                        note = "Demo Verification: Recovery receipt and compliance certificate verified by CAO."
+                    )
+                }
+            }
+            "send_demo_reminder" -> {
+                val obs = observations.firstOrNull { it.status != "Resolved" } ?: observations.firstOrNull()
+                obs?.let {
+                    viewModel.sendReminderOrEscalate(
+                        observation = it,
+                        escalate = false,
+                        remarks = "Demo Reminder: Please furnish ATR and supporting vouchers within 7 days."
+                    )
+                }
+            }
+            "send_demo_escalation" -> {
+                val obs = observations.firstOrNull { it.status != "Resolved" && it.status != "Escalated" }
+                    ?: observations.firstOrNull { it.status != "Resolved" }
+                obs?.let {
+                    viewModel.sendReminderOrEscalate(
+                        observation = it,
+                        escalate = true,
+                        remarks = "Demo Escalation: Escalated to Principal Secretary due to overdue compliance response."
+                    )
+                }
+            }
+            "generate_demo_report" -> {
+                targetAudit?.let {
+                    viewModel.generateReport(
+                        audit = it,
+                        templateName = "Detailed Audit Report (Bilingual)",
+                        summary = "Demo automated draft consolidating verified fieldwork findings and PFMS observations."
+                    )
+                }
+            }
+            "advance_demo_report" -> {
+                val rep = reports.firstOrNull { it.status != "Final" } ?: reports.firstOrNull()
+                rep?.let { viewModel.advanceReportStatus(it) }
+            }
+            "review_demo_pfms" -> {
+                val txn = flaggedTransactions.firstOrNull { it.reviewStatus == "Pending review" }
+                    ?: flaggedTransactions.firstOrNull()
+                txn?.let {
+                    viewModel.reviewFlaggedTransaction(
+                        txn = it,
+                        accept = true,
+                        note = "Demo Review: Confirmed split-billing threshold breach — queued for forensic audit para."
+                    )
+                }
+            }
+            "create_demo_team" -> {
+                viewModel.createTeam(
+                    name = "Demo Financial Audit Team",
+                    leadName = seniorUser.name,
+                    membersSummary = "${seniorUser.name}, Amit Tiwari, Kavita Joshi",
+                    memberCount = 3,
+                    specialisation = "Financial & PFMS",
+                    description = "Specialised mobile audit squad assembled during live workflow demonstration."
+                )
+            }
+            "toggle_demo_permission" -> {
+                val jrPerm = rolePermissions.firstOrNull { it.roleKey == "junior" }
+                    ?: rolePermissions.firstOrNull { it.roleKey != "admin" }
+                jrPerm?.let { viewModel.toggleRolePermission(it, "finding.create") }
+            }
+            "download_demo_doc" -> {
+                val doc = documents.firstOrNull { !it.isDownloadedOffline } ?: documents.firstOrNull()
+                doc?.let { viewModel.downloadSingleDocument(it) }
+            }
+            "send_demo_chat" -> {
+                viewModel.sendMessage(
+                    threadId = "thr_demo_${UUID.randomUUID().toString().take(6)}",
+                    subject = "Demo Audit Coordination",
+                    recipientsSummary = "Priya Yadav, Sunita Devi, Audit Team",
+                    body = "Demo Coordination: Please upload verified vouchers to the Evidence Store before exit conference."
+                )
+            }
+            "add_demo_discussion" -> {
+                targetAudit?.let {
+                    viewModel.addAuditComment(
+                        auditId = it.id,
+                        text = "Demo: supporting vouchers verified against PFMS disbursement register."
+                    )
+                }
+            }
+        }
+    }
+
+    // Live pause-aware & speed-reactive Workflow Demo runner
+    LaunchedEffect(
+        demoState.isActive,
+        demoState.currentFlowIndex,
+        demoState.currentStepIndex,
+        demoState.stepNonce
+    ) {
+        val state = demoState
+        if (!state.isActive || state.isComplete) return@LaunchedEffect
+        val flow = state.currentFlow ?: return@LaunchedEffect
+        val step = state.currentStep ?: return@LaunchedEffect
+
+        suspend fun demoDelay(baseMs: Long) {
+            var elapsed = 0f
+            while (elapsed < baseMs) {
+                if (!latestDemoState.isActive) return
+                if (latestDemoState.isPaused) {
+                    delay(80L)
+                } else {
+                    val tick = 50L
+                    delay(tick)
+                    elapsed += tick * latestDemoState.speed.coerceIn(0.25f, 6f)
+                }
+            }
+        }
+
+        demoState = latestDemoState.copy(
+            statusMessage = step.message,
+            actorRole = step.actorRole
+        )
+
+        when (val action = step.action) {
+            is DemoStepAction.ReloginAs -> {
+                showNotificationDrawer = false
+                demoState = latestDemoState.copy(
+                    loginRolePreviewKey = action.roleKey,
+                    highlightTarget = "login_role_${action.roleKey}"
+                )
+                demoDelay((step.durationMs * 58L) / 100L)
+                if (!latestDemoState.isActive) return@LaunchedEffect
+                val targetUser = users.find { it.role.equals(action.roleKey, ignoreCase = true) }
+                if (targetUser != null) {
+                    viewModel.signIn(targetUser.id)
+                }
+                demoDelay(450L)
+                if (!latestDemoState.isActive) return@LaunchedEffect
+                demoState = latestDemoState.copy(
+                    loginRolePreviewKey = null,
+                    highlightTarget = null
+                )
+            }
+
+            is DemoStepAction.Navigate -> {
+                showNotificationDrawer = false
+                if (action.openFirstAudit || action.moduleKey == "audit_detail") {
+                    val picked = audits.firstOrNull { it.status == "In Progress" }
+                        ?: audits.getOrNull(action.openAuditIndex)
+                        ?: audits.firstOrNull()
+                    activeSubModule = null
+                    activeAuditId = picked?.id
+                } else {
+                    navigateToModule(action.moduleKey)
+                }
+                if (action.screenKey != null && action.tabIndex != null) {
+                    demoState = latestDemoState.copy(
+                        tabCommand = action.screenKey to action.tabIndex,
+                        highlightTarget = action.tabKey?.let { "tab:$it" }
+                    )
+                } else {
+                    demoState = latestDemoState.copy(
+                        highlightTarget = action.tabKey?.let { "tab:$it" }
+                    )
+                }
+                demoDelay(step.durationMs)
+            }
+
+            is DemoStepAction.SwitchTab -> {
+                demoState = latestDemoState.copy(highlightTarget = "tab:${action.tabKey}")
+                demoDelay(420L)
+                if (!latestDemoState.isActive) return@LaunchedEffect
+                demoState = latestDemoState.copy(
+                    tabCommand = action.screenKey to action.tabIndex,
+                    highlightTarget = "tab:${action.tabKey}"
+                )
+                demoDelay((step.durationMs - 420L).coerceAtLeast(650L))
+            }
+
+            is DemoStepAction.Highlight -> {
+                demoState = latestDemoState.copy(highlightTarget = action.targetKey)
+                demoDelay(step.durationMs)
+            }
+
+            is DemoStepAction.ToggleNotificationDrawer -> {
+                if (action.open) {
+                    demoState = latestDemoState.copy(highlightTarget = "topbar_notifications")
+                    demoDelay(420L)
+                    if (!latestDemoState.isActive) return@LaunchedEffect
+                    showNotificationDrawer = true
+                    demoState = latestDemoState.copy(highlightTarget = "notification_drawer")
+                    demoDelay((step.durationMs - 420L).coerceAtLeast(900L))
+                } else {
+                    showNotificationDrawer = false
+                    demoState = latestDemoState.copy(highlightTarget = null)
+                    demoDelay(step.durationMs)
+                }
+            }
+
+            is DemoStepAction.PerformMutation -> {
+                demoState = latestDemoState.copy(highlightTarget = action.targetKey)
+                demoDelay(550L)
+                if (!latestDemoState.isActive) return@LaunchedEffect
+                executeDemoMutation(action.mutationKey)
+                demoDelay((step.durationMs - 550L).coerceAtLeast(900L))
+            }
+        }
+
+        if (!latestDemoState.isActive || latestDemoState.isComplete) return@LaunchedEffect
+
+        // Advance to next step / next workflow
+        val cur = latestDemoState
+        val curFlowSteps = cur.queue.getOrNull(cur.currentFlowIndex)?.steps?.size ?: 0
+        val nextStepIdx = cur.currentStepIndex + 1
+        if (nextStepIdx < curFlowSteps) {
+            val nextStep = cur.queue[cur.currentFlowIndex].steps[nextStepIdx]
+            demoState = cur.copy(
+                currentStepIndex = nextStepIdx,
+                statusMessage = nextStep.message,
+                actorRole = nextStep.actorRole
+            )
+        } else {
+            val nextFlowIdx = cur.currentFlowIndex + 1
+            if (nextFlowIdx < cur.queue.size) {
+                val nextStep = cur.queue[nextFlowIdx].steps.firstOrNull()
+                demoState = cur.copy(
+                    currentFlowIndex = nextFlowIdx,
+                    currentStepIndex = 0,
+                    statusMessage = nextStep?.message ?: "",
+                    actorRole = nextStep?.actorRole ?: "System"
+                )
+            } else {
+                demoState = cur.copy(
+                    isComplete = true,
+                    highlightTarget = null,
+                    loginRolePreviewKey = null,
+                    statusMessage = "All selected workflow demonstrations completed!"
+                )
+            }
+        }
+    }
+
     val navTabs = remember {
         listOf(
             NavTab("Home", Icons.Rounded.Dashboard, Icons.Outlined.Dashboard, "nav_home"),
@@ -290,9 +719,50 @@ fun AuditManagerApp(
 
     val showMainChrome = activeAuditId == null && activeSubModule == null
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = showMainChrome,
+    // Main bottom tabs Back behavior:
+    // - Close side drawer if open
+    // - Switch to Home tab when on Audits / Findings / Docs / Settings
+    // - On Home tab, warn on first Back and exit cleanly on double-back within 2.2s
+    BackHandler(enabled = showMainChrome) {
+        when {
+            drawerState.isOpen -> {
+                scope.launch { drawerState.close() }
+            }
+            showNotificationDrawer -> {
+                showNotificationDrawer = false
+            }
+            demoState.isActive -> {
+                stopDemo()
+            }
+            selectedTab != 0 -> {
+                selectedTab = 0
+            }
+            else -> {
+                val now = System.currentTimeMillis()
+                if (now - lastBackPressAt < 2200L) {
+                    (context as? Activity)?.finish()
+                } else {
+                    lastBackPressAt = now
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(
+                            message = "Press back again to exit Audit Manager",
+                            duration = SnackbarDuration.Short
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    CompositionLocalProvider(
+        LocalDemoHighlightTarget provides demoState.highlightTarget,
+        LocalDemoTabCommand provides demoState.tabCommand
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            ModalNavigationDrawer(
+                drawerState = drawerState,
+                gesturesEnabled = showMainChrome && !showNotificationDrawer,
         drawerContent = {
             AuditNavigationDrawerContent(
                 user = user,
@@ -347,8 +817,31 @@ fun AuditManagerApp(
                                     },
                                     actions = {
                                         IconButton(
-                                            onClick = { navigateToModule("inbox") },
-                                            modifier = Modifier.testTag("topbar_inbox_btn")
+                                            onClick = { navigateToModule("messages") },
+                                            modifier = Modifier
+                                                .demoHighlight("topbar_chat", CircleShape)
+                                                .testTag("topbar_chat_btn")
+                                        ) {
+                                            BadgedBox(
+                                                badge = {
+                                                    if (unreadChatCount > 0) {
+                                                        Badge(containerColor = MaterialTheme.colorScheme.primary) {
+                                                            Text("$unreadChatCount")
+                                                        }
+                                                    }
+                                                }
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.Chat,
+                                                    contentDescription = "Team Chat"
+                                                )
+                                            }
+                                        }
+                                        IconButton(
+                                            onClick = { showNotificationDrawer = true },
+                                            modifier = Modifier
+                                                .demoHighlight("topbar_notifications", CircleShape)
+                                                .testTag("topbar_inbox_btn")
                                         ) {
                                             BadgedBox(
                                                 badge = {
@@ -361,7 +854,7 @@ fun AuditManagerApp(
                                             ) {
                                                 Icon(
                                                     imageVector = Icons.Rounded.Notifications,
-                                                    contentDescription = "Work Inbox"
+                                                    contentDescription = "Notifications"
                                                 )
                                             }
                                         }
@@ -614,6 +1107,16 @@ fun AuditManagerApp(
                                     activeSubModule == "guide" -> {
                                         ProjectGuideScreen(
                                             onNavigateModule = { mod -> navigateToModule(mod) },
+                                            onLaunchSingleDemo = { wfId -> launchSingleDemo(wfId) },
+                                            onLaunchAllDemos = { launchAllDemos() },
+                                            onBack = { activeSubModule = null }
+                                        )
+                                    }
+
+                                    activeSubModule == "demos" -> {
+                                        WorkflowDemosHubScreen(
+                                            onLaunchSingleDemo = { wfId -> launchSingleDemo(wfId) },
+                                            onLaunchAllDemos = { launchAllDemos() },
                                             onBack = { activeSubModule = null }
                                         )
                                     }
@@ -640,7 +1143,9 @@ fun AuditManagerApp(
                                     }
 
                                     activeSubModule == "messages" -> {
-                                        MessagesSubScreen(
+                                        ChatHubScreen(
+                                            currentUser = user,
+                                            allUsers = users,
                                             messages = messages,
                                             onSendMessage = viewModel::sendMessage,
                                             onBack = { activeSubModule = null }
@@ -753,6 +1258,43 @@ fun AuditManagerApp(
         }
     }
 
+            // Slide-over Notification Drawer triggered from Top Bar bell icon
+            NotificationDrawerOverlay(
+                visible = showNotificationDrawer,
+                notifications = notifications,
+                onDismiss = { showNotificationDrawer = false },
+                onMarkRead = viewModel::markNotificationRead,
+                onMarkAllRead = viewModel::markAllNotificationsRead,
+                onNavigateTarget = { target -> navigateToModule(target) },
+                onOpenFullInbox = { navigateToModule("inbox") }
+            )
+
+            // Live Demo Visual Role-Switch Login Preview Overlay
+            if (demoState.isActive && demoState.loginRolePreviewKey != null) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    LoginScreen(
+                        users = users,
+                        onSignIn = {},
+                        demoSelectedRoleKey = demoState.loginRolePreviewKey
+                    )
+                }
+            }
+
+            // Floating Live Workflow Demo HUD & Control Bar (Pause, Speed, Prev/Next, Stop)
+            WorkflowDemoOverlay(
+                state = demoState,
+                onTogglePause = { demoState = demoState.copy(isPaused = !demoState.isPaused) },
+                onSetSpeed = { newSpeed -> demoState = demoState.copy(speed = newSpeed) },
+                onStepPrev = { stepDemoBy(-1) },
+                onStepNext = { stepDemoBy(1) },
+                onStop = { stopDemo() }
+            )
+        }
+    }
+
     // Global Document Viewer Bottom Sheet
     openedDocument?.let { state ->
         DocumentViewerSheet(
@@ -806,6 +1348,7 @@ private fun AuditNavigationDrawerContent(
                 DrawerNavItem("messages", "Messages", Icons.AutoMirrored.Rounded.Chat)
             ),
             "Administration" to listOf(
+                DrawerNavItem("demos", "Live Workflow Demos", Icons.Rounded.PlayCircle, "${WorkflowDemoCatalog.allWorkflows.size}"),
                 DrawerNavItem("profile", "My Profile", Icons.Rounded.Person),
                 DrawerNavItem("users", "Users & Permissions", Icons.Rounded.Security),
                 DrawerNavItem("activity", "Activity & Login Log", Icons.Rounded.History),

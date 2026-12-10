@@ -77,6 +77,7 @@ import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.isDarkSurface
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
@@ -195,7 +196,13 @@ fun WorkInboxScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
+            SwipeableTabContent(
+                tabCount = topTabs.size,
+                selectedIndex = selectedTab,
+                onSelectIndex = { selectedTab = it },
+                screenKey = "inbox"
+            ) { pageIndex ->
+                when (pageIndex) {
                 // TAB 0: PENDING WORK
                 0 -> {
                     val overdueFindings = remember(findings) { findings.count { it.dueDate.contains("Overdue") } }
@@ -494,6 +501,7 @@ fun WorkInboxScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

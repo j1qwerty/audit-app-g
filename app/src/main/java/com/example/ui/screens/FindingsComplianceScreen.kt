@@ -60,6 +60,7 @@ import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoMetricStyle
@@ -125,7 +126,14 @@ fun FindingsComplianceScreen(
             onSelect = { selectedTab = it }
         )
 
-        when (selectedTab) {
+        SwipeableTabContent(
+            tabCount = topTabs.size,
+            selectedIndex = selectedTab,
+            onSelectIndex = { selectedTab = it },
+            screenKey = "findings",
+            modifier = Modifier.weight(1f)
+        ) { pageIndex ->
+            when (pageIndex) {
             // =========================================================
             // TAB 0: FINDINGS REGISTER
             // =========================================================
@@ -331,9 +339,9 @@ fun FindingsComplianceScreen(
             // TABS 2..5: COMPLIANCE OBSERVATIONS (Open | Escalated | Resolved | All Cases)
             // =========================================================
             2, 3, 4, 5 -> {
-                val filteredObs = remember(observations, selectedTab, obsQuery, obsCompFilter, obsSort) {
+                val filteredObs = remember(observations, pageIndex, obsQuery, obsCompFilter, obsSort) {
                     val list = observations.filter { o ->
-                        val matchesTab = when (selectedTab) {
+                        val matchesTab = when (pageIndex) {
                             2 -> o.status == "Open" || o.status == "In Progress"
                             3 -> o.status == "Escalated"
                             4 -> o.status == "Resolved"
@@ -471,6 +479,7 @@ fun FindingsComplianceScreen(
                     }
                 }
             }
+        }
         }
     }
 

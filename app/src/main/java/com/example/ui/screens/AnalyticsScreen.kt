@@ -71,6 +71,7 @@ import com.example.ui.components.FilterGroupSpec
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
 import com.example.ui.components.StatusBadge
+import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.isDarkSurface
 import com.example.ui.components.FormatUtils
 import com.example.ui.theme.AuditStatusColors
@@ -166,7 +167,13 @@ fun AnalyticsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            when (selectedTab) {
+            SwipeableTabContent(
+                tabCount = topTabs.size,
+                selectedIndex = selectedTab,
+                onSelectIndex = { selectedTab = it },
+                screenKey = "analytics"
+            ) { pageIndex ->
+                when (pageIndex) {
                 // =========================================================
                 // TAB 0: OVERVIEW
                 // =========================================================
@@ -788,6 +795,7 @@ fun AnalyticsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }
