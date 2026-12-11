@@ -29,9 +29,13 @@ import androidx.room.RoomDatabase
         PeriodicReturnEntity::class,
         NotificationEntity::class,
         LoginEventEntity::class,
-        RolePermissionEntity::class
+        RolePermissionEntity::class,
+        AuditeeEntity::class,
+        AuditTemplateEntity::class,
+        AuditNoticeEventEntity::class,
+        AuditNoticeReceiptEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AuditDatabase : RoomDatabase() {

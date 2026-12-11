@@ -61,12 +61,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.data.AuditCommentEntity
 import com.example.data.AuditEntity
+import com.example.data.AuditNoticeEventEntity
+import com.example.data.AuditNoticeReceiptEntity
 import com.example.data.ChecklistItemEntity
+import com.example.data.DepartmentEntity
 import com.example.data.EvidenceEntity
 import com.example.data.FindingEntity
 import com.example.data.ObservationEntity
+import com.example.data.ReportEntity
+import com.example.data.UserEntity
 import com.example.data.WorkpaperEntity
 import com.example.ui.components.AuditCard
+import com.example.ui.components.AuditNoticeBanner
 import com.example.ui.components.AuditProgressBar
 import com.example.ui.components.CodePill
 import com.example.ui.components.EmptyStateCard
@@ -75,10 +81,12 @@ import com.example.ui.components.FilterGroupSpec
 import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
+import com.example.ui.components.ReportWorkbench
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.auditFilterChipColors
 import com.example.ui.components.auditSearchFieldColors
+import com.example.ui.components.formatAuditFrequency
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
 
@@ -95,12 +103,17 @@ private data class RecordRequestEntry(
 @Composable
 fun AuditDetailScreen(
     audit: AuditEntity,
+    currentUser: UserEntity,
     checklist: List<ChecklistItemEntity>,
     findings: List<FindingEntity>,
     workpapers: List<WorkpaperEntity>,
     evidence: List<EvidenceEntity>,
     comments: List<AuditCommentEntity>,
     observations: List<ObservationEntity> = emptyList(),
+    departments: List<DepartmentEntity> = emptyList(),
+    noticeEvents: List<AuditNoticeEventEntity> = emptyList(),
+    noticeReceipts: List<AuditNoticeReceiptEntity> = emptyList(),
+    auditReports: List<ReportEntity> = emptyList(),
     canExecute: Boolean,
     canApprove: Boolean,
     onBack: () -> Unit,
@@ -109,7 +122,14 @@ fun AuditDetailScreen(
     onCreateFinding: (title: String, category: String, severity: String, amountLakh: Double, desc: String) -> Unit,
     onAddWorkpaper: (refCode: String, title: String, remarks: String) -> Unit,
     onAddEvidence: (name: String, desc: String) -> Unit,
-    onAddComment: (String) -> Unit
+    onAddComment: (String) -> Unit,
+    onResendNotice: () -> Unit = {},
+    onSendNoticeReminder: (String) -> Unit = {},
+    onMarkNoticeRead: () -> Unit = {},
+    onGenerateReport: (AuditEntity, String, String, String, String, Boolean) -> Unit = { _, _, _, _, _, _ -> },
+    onReviseReport: (ReportEntity, String, String, String, String) -> Unit = { _, _, _, _, _ -> },
+    onAdvanceReport: (ReportEntity, String?, String) -> Unit = { _, _, _ -> },
+    onDeleteReport: (ReportEntity) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -133,7 +153,7 @@ fun AuditDetailScreen(
         observations.filter { it.auditId == audit.id }
     }
 
-    // All 10 tabs from AuditDetail.jsx
+    // All 10 tabs matching AuditManagement-g-main AuditDetail.jsx (Tab 8 = Reports with inline ReportWorkbench)
     val tabs = remember(
         recordRequests.size,
         checklist.size,
@@ -141,6 +161,7 @@ fun AuditDetailScreen(
         findings.size,
         auditObservations.size,
         workpapers.size,
+        auditReports.size,
         comments.size
     ) {
         listOf(
@@ -152,7 +173,7 @@ fun AuditDetailScreen(
             ModuleTabSpec("corrective", "Corrective", auditObservations.size),
             ModuleTabSpec("workpapers", "Workpapers", workpapers.size),
             ModuleTabSpec("review", "Review"),
-            ModuleTabSpec("paperwork", "Paperwork"),
+            ModuleTabSpec("reports", "Reports", auditReports.size),
             ModuleTabSpec("discussion", "Discussion", comments.size)
         )
     }
@@ -232,9 +253,15 @@ fun AuditDetailScreen(
             when (pageIndex) {
                 0 -> OverviewTab(
                     audit = audit,
+                    currentUser = currentUser,
+                    noticeEvents = noticeEvents,
+                    noticeReceipts = noticeReceipts,
                     canApprove = canApprove,
                     canExecute = canExecute,
-                    onUpdateStatus = onUpdateAuditStatus
+                    onUpdateStatus = onUpdateAuditStatus,
+                    onResendNotice = onResendNotice,
+                    onSendNoticeReminder = onSendNoticeReminder,
+                    onMarkNoticeRead = onMarkNoticeRead
                 )
                 1 -> RecordRequestsTab(
                     requests = recordRequests,
@@ -280,7 +307,17 @@ fun AuditDetailScreen(
                     canApprove = canApprove,
                     onUpdateStatus = onUpdateAuditStatus
                 )
-                8 -> AuditPaperworkTab(audit = audit)
+                8 -> AuditReportsAndPaperworkTab(
+                    audit = audit,
+                    currentUser = currentUser,
+                    auditReports = auditReports,
+                    findings = findings,
+                    departments = departments,
+                    onGenerateReport = onGenerateReport,
+                    onReviseReport = onReviseReport,
+                    onAdvanceReport = onAdvanceReport,
+                    onDeleteReport = onDeleteReport
+                )
                 else -> DiscussionTab(
                     comments = comments,
                     draft = commentDraft,
@@ -385,27 +422,48 @@ fun AuditDetailScreen(
 }
 
 // =========================================================================
-// TAB 0: OVERVIEW (Particulars + Scope + Assignment Order + Meeting Notes + Timeline)
+// TAB 0: OVERVIEW (Audit Intimation Notice Banner + Particulars + Scope + Assignment Order)
 // =========================================================================
 
 @Composable
 private fun OverviewTab(
     audit: AuditEntity,
+    currentUser: UserEntity,
+    noticeEvents: List<AuditNoticeEventEntity>,
+    noticeReceipts: List<AuditNoticeReceiptEntity>,
     canApprove: Boolean,
     canExecute: Boolean,
-    onUpdateStatus: (String) -> Unit
+    onUpdateStatus: (String) -> Unit,
+    onResendNotice: () -> Unit,
+    onSendNoticeReminder: (String) -> Unit,
+    onMarkNoticeRead: () -> Unit
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Audit Intimation Notice Banner mounted directly at top of Overview
+        item {
+            AuditNoticeBanner(
+                audit = audit,
+                currentUser = currentUser,
+                events = noticeEvents,
+                receipts = noticeReceipts,
+                onResendNotice = onResendNotice,
+                onSendReminder = onSendNoticeReminder,
+                onMarkNoticeRead = onMarkNoticeRead
+            )
+        }
         item {
             AuditCard(shape = RoundedCornerShape(16.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Audit Particulars", style = MaterialTheme.typography.titleMedium)
                     KeyValueRow("Department", audit.departmentName)
+                    KeyValueRow("Office / Unit", audit.unitName.ifBlank { "Department-wide" })
                     KeyValueRow("Audit Type", audit.type)
+                    KeyValueRow("Audit Method", audit.auditMode.ifBlank { "Standard" })
+                    KeyValueRow("Frequency", formatAuditFrequency(audit.frequency, audit.customIntervalLabel))
                     KeyValueRow("Fiscal Year", audit.fiscalYear)
                     KeyValueRow("Audit Period", audit.auditPeriod)
                     KeyValueRow("Priority", audit.priority)
@@ -440,26 +498,6 @@ private fun OverviewTab(
                     KeyValueRow("Mandated Days", "${audit.estimatedDays} working days")
                     KeyValueRow("Team Lead", audit.leadAuditorName)
                     KeyValueRow("Authority Clause", "GO-114/FIN/IA · Statutory Mandate")
-                }
-            }
-        }
-        // Entrance & Exit Meeting Notes (AuditMeetingNotes.jsx)
-        item {
-            AuditCard(shape = RoundedCornerShape(16.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Entrance & Exit Meeting Notes", style = MaterialTheme.typography.titleMedium)
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Entrance Conference · ${audit.startDate}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                            Text("Scope, DDO records list, and liaison officer contacts confirmed with ${audit.departmentName}.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text("Exit Conference · Target ${audit.endDate}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                            Text("Draft audit observations & preliminary financial impact to be discussed prior to CAO sign-off.", style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
                 }
             }
         }
@@ -1102,11 +1140,21 @@ private fun ReviewAndApprovalTab(
 }
 
 // =========================================================================
-// TAB 8: PAPERWORK (AuditPaperwork.jsx — Bilingual Official Letter Generator)
+// TAB 8: REPORTS & OFFICIAL PAPERWORK (Shared ReportWorkbench + Bilingual Letters)
 // =========================================================================
 
 @Composable
-private fun AuditPaperworkTab(audit: AuditEntity) {
+private fun AuditReportsAndPaperworkTab(
+    audit: AuditEntity,
+    currentUser: UserEntity,
+    auditReports: List<ReportEntity>,
+    findings: List<FindingEntity>,
+    departments: List<DepartmentEntity>,
+    onGenerateReport: (AuditEntity, String, String, String, String, Boolean) -> Unit,
+    onReviseReport: (ReportEntity, String, String, String, String) -> Unit,
+    onAdvanceReport: (ReportEntity, String?, String) -> Unit,
+    onDeleteReport: (ReportEntity) -> Unit
+) {
     var selectedDoc by rememberSaveable { mutableStateOf("Audit Intimation") }
     var selectedLang by rememberSaveable { mutableStateOf("English") }
 
@@ -1121,7 +1169,7 @@ private fun AuditPaperworkTab(audit: AuditEntity) {
             when (selectedDoc) {
                 "Audit Intimation" -> "DIRECTORATE OF INTERNAL AUDIT\nRef No: IA/${audit.code}/2026\n\nSubject: Intimation of ${audit.type} Audit for ${audit.departmentName} (${audit.auditPeriod})\n\nSir / Madam,\nAn audit party led by ${audit.leadAuditorName} (${audit.teamSummary}) will conduct the scheduled engagement from ${audit.startDate} to ${audit.endDate}. Kindly nominate a liaison officer and keep all cash books, vouchers, and PFMS scrolls ready."
                 "Record Requisition" -> "RECORD REQUISITION MEMO\nAudit Code: ${audit.code} · Department: ${audit.departmentName}\n\nYou are requested to furnish certified copies of Treasury Bill Registers, Rate Contracts, Measurement Books, and Utilisation Certificates within 3 working days for verification under GO-114."
-                else -> "DRAFT AUDIT REPORT & EXIT MEMO\nAudit Code: ${audit.code}\n\nField verification for \"${audit.title}\" is ready for exit conference discussion. Action Taken Report (ATR) with documentary proof is requested within 30 days."
+                else -> "DRAFT AUDIT REPORT & COMPLETION MEMO\nAudit Code: ${audit.code}\n\nField verification for \"${audit.title}\" is complete and ready for CAO sign-off. Action Taken Report (ATR) with documentary proof is requested within 30 days."
             }
         }
     }
@@ -1129,10 +1177,30 @@ private fun AuditPaperworkTab(audit: AuditEntity) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        // Shared inline ReportWorkbench locked to this audit
         item {
-            Text("Official Document Template", style = MaterialTheme.typography.labelLarge)
+            ReportWorkbench(
+                reports = auditReports,
+                audits = listOf(audit),
+                findings = findings,
+                departments = departments,
+                currentUser = currentUser,
+                fixedAudit = audit,
+                embeddedInScroll = true,
+                onGenerateReport = onGenerateReport,
+                onReviseReport = onReviseReport,
+                onAdvanceReport = onAdvanceReport,
+                onDeleteReport = onDeleteReport
+            )
+        }
+
+        // Official Bilingual Paperwork Letter Generator below ReportWorkbench
+        item {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+            Spacer(Modifier.height(6.dp))
+            Text("Official Bilingual Paperwork Templates", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(6.dp))
             Row(
                 modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -1176,6 +1244,7 @@ private fun AuditPaperworkTab(audit: AuditEntity) {
                 }
             }
         }
+        item { Spacer(Modifier.height(32.dp)) }
     }
 }
 

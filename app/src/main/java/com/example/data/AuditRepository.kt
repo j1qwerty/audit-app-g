@@ -62,6 +62,10 @@ class AuditRepository(context: Context) {
     val notifications: Flow<List<NotificationEntity>> = dao.observeNotifications()
     val loginEvents: Flow<List<LoginEventEntity>> = dao.observeLoginEvents()
     val rolePermissions: Flow<List<RolePermissionEntity>> = dao.observeRolePermissions()
+    val auditees: Flow<List<AuditeeEntity>> = dao.observeAuditees()
+    val auditTemplates: Flow<List<AuditTemplateEntity>> = dao.observeAuditTemplates()
+    val allNoticeEvents: Flow<List<AuditNoticeEventEntity>> = dao.observeAllNoticeEvents()
+    val allNoticeReceipts: Flow<List<AuditNoticeReceiptEntity>> = dao.observeAllNoticeReceipts()
 
     fun observeAudit(auditId: String): Flow<AuditEntity?> = dao.observeAudit(auditId)
     fun observeChecklist(auditId: String): Flow<List<ChecklistItemEntity>> = dao.observeChecklist(auditId)
@@ -69,6 +73,8 @@ class AuditRepository(context: Context) {
     fun observeEvidence(auditId: String): Flow<List<EvidenceEntity>> = dao.observeEvidence(auditId)
     fun observeComments(auditId: String): Flow<List<AuditCommentEntity>> = dao.observeComments(auditId)
     fun observeFindingsForAudit(auditId: String): Flow<List<FindingEntity>> = dao.observeFindingsForAudit(auditId)
+    fun observeNoticeEventsForAudit(auditId: String): Flow<List<AuditNoticeEventEntity>> = dao.observeNoticeEventsForAudit(auditId)
+    fun observeNoticeReceiptsForAudit(auditId: String): Flow<List<AuditNoticeReceiptEntity>> = dao.observeNoticeReceiptsForAudit(auditId)
 
     suspend fun ensureSeeded() = withContext(Dispatchers.IO) {
         if (dao.getUserCount() == 0) {
@@ -101,6 +107,10 @@ class AuditRepository(context: Context) {
         dao.clearNotifications()
         dao.clearLoginEvents()
         dao.clearRolePermissions()
+        dao.clearAuditees()
+        dao.clearAuditTemplates()
+        dao.clearNoticeEvents()
+        dao.clearNoticeReceipts()
         seedWorkspaceInternal()
         preferences.setLastSyncTimestamp(System.currentTimeMillis())
     }
@@ -128,6 +138,10 @@ class AuditRepository(context: Context) {
         dao.insertNotifications(SeedData.notifications())
         dao.insertLoginEvents(SeedData.loginEvents())
         dao.insertRolePermissions(SeedData.rolePermissions())
+        dao.insertAuditees(SeedData.auditees())
+        dao.insertAuditTemplates(SeedData.auditTemplates())
+        dao.insertNoticeEvents(SeedData.auditNoticeEvents())
+        dao.insertNoticeReceipts(SeedData.auditNoticeReceipts())
     }
 
     // ---- Sync Engine ----
@@ -152,6 +166,10 @@ class AuditRepository(context: Context) {
             dao.markAllCommitteesSynced()
             dao.markAllReturnsSynced()
             dao.markAllRolePermissionsSynced()
+            dao.markAllAuditeesSynced()
+            dao.markAllAuditTemplatesSynced()
+            dao.markAllNoticeEventsSynced()
+            dao.markAllNoticeReceiptsSynced()
             dao.markSyncQueueComplete()
             preferences.setLastSyncTimestamp(System.currentTimeMillis())
 
@@ -215,8 +233,23 @@ class AuditRepository(context: Context) {
         priority: String,
         leadAuditor: UserEntity,
         budgetLakh: Double,
-        actorName: String
-    ) = withContext(Dispatchers.IO) {
+        actorName: String,
+        unitName: String = "",
+        auditMode: String = "Standard",
+        frequency: String = "One-time",
+        customIntervalLabel: String = "",
+        startDate: String = todayShort(),
+        endDate: String = "30 Jan 2027",
+        estimatedDays: Int = 45,
+        objectives: String = "",
+        scope: String = "",
+        templateId: String? = null,
+        requirePeriodicReturn: Boolean = false,
+        returnFrequency: String = "Quarterly",
+        returnDueDate: String = "31 Mar 2027",
+        returnTitle: String = "",
+        returnInstructions: String = ""
+    ): AuditEntity = withContext(Dispatchers.IO) {
         val offline = isEffectivelyOffline.first()
         val id = "a_${UUID.randomUUID().toString().take(6)}"
         val prefix = when (type) {
@@ -227,6 +260,9 @@ class AuditRepository(context: Context) {
             else -> "FoA"
         }
         val code = "$prefix-2026-${(100..999).random()}"
+        val nowStamp = nowFormatted()
+        val linkedReturnId = if (requirePeriodicReturn) "ret_${UUID.randomUUID().toString().take(5)}" else null
+
         val audit = AuditEntity(
             id = id,
             code = code,
@@ -237,31 +273,261 @@ class AuditRepository(context: Context) {
             fiscalYear = "2026-27",
             status = "Planned",
             priority = priority,
-            startDate = todayShort(),
-            endDate = "30 Jan 2027",
+            startDate = startDate.ifBlank { todayShort() },
+            endDate = endDate.ifBlank { "30 Jan 2027" },
             auditPeriod = "FY 2025-26",
             leadAuditorId = leadAuditor.id,
             leadAuditorName = leadAuditor.name,
             teamSummary = "${leadAuditor.name} (Lead)",
             allocatedBudgetLakh = budgetLakh,
-            estimatedDays = 45,
-            objectives = "Verify compliance, financial controls and scheme performance for ${department.name}.",
-            scope = "Sampled vouchers, registers and statutory records for ${department.name}.",
+            estimatedDays = estimatedDays.coerceAtLeast(1),
+            objectives = objectives.ifBlank { "Verify compliance, financial controls and scheme performance for ${department.name}." },
+            scope = scope.ifBlank { "Sampled vouchers, registers and statutory records for ${department.name}${if (unitName.isNotBlank()) " ($unitName)" else ""}." },
             riskScore = department.riskScore,
             progress = 0,
+            unitName = unitName.trim(),
+            auditMode = auditMode,
+            frequency = frequency,
+            customIntervalLabel = customIntervalLabel.trim(),
+            templateId = templateId,
+            periodicReturnId = linkedReturnId,
+            intimationSentAt = nowStamp,
+            intimationSummary = "Audit Intimation Notice automatically dispatched to ${department.name}${if (unitName.isNotBlank()) " ($unitName)" else ""} with 4 scheduled reminder milestones.",
             syncState = if (offline) "PENDING" else "SYNCED",
             updatedAt = System.currentTimeMillis()
         )
         dao.upsertAudit(audit)
-        // Seed starter checklist for the new audit
+
+        // Seed starter checklist
         val starterItems = listOf(
-            ChecklistItemEntity("${id}_c1", id, "Planning", "Issue audit requisition and hold entry conference", "Pending"),
+            ChecklistItemEntity("${id}_c1", id, "Planning", "Issue audit requisition and confirm scope with department liaison", "Pending"),
             ChecklistItemEntity("${id}_c2", id, "Fieldwork", "Verify sampled vouchers and supporting records", "Pending"),
             ChecklistItemEntity("${id}_c3", id, "Compliance", "Cross-check adherence to Financial Rules & GOs", "Pending"),
-            ChecklistItemEntity("${id}_c4", id, "Reporting", "Draft observations and hold exit conference", "Pending")
+            ChecklistItemEntity("${id}_c4", id, "Reporting", "Draft observations and prepare inspection report", "Pending")
         )
         dao.insertChecklistItems(starterItems)
+
+        // Auto-dispatch Audit Intimation Notice + Department Read Receipts
+        val deptCoords = dao.getAllUsers().filter { it.role == "coordinator" && it.departmentId == department.id }
+        val recipients = if (deptCoords.isNotEmpty()) {
+            deptCoords.joinToString(", ") { "${it.name} (${it.roleLabel})" }
+        } else {
+            "${department.headName} (${department.name})"
+        }
+        dao.insertNoticeEvent(
+            AuditNoticeEventEntity(
+                id = "nev_${System.currentTimeMillis()}",
+                auditId = id,
+                kind = "Initial",
+                milestoneKey = "initial",
+                title = "Initial Audit Intimation Dispatched",
+                note = "Automatically dispatched when $code was planned. 4 automated reminder milestones (+1d, -7d, -1d, Audit day) scheduled.",
+                actorName = actorName,
+                timestamp = nowStamp,
+                recipientsSummary = recipients,
+                syncState = if (offline) "PENDING" else "SYNCED"
+            )
+        )
+        val receiptTargets = if (deptCoords.isNotEmpty()) deptCoords else dao.getAllUsers().filter { it.role == "coordinator" }.take(1)
+        dao.insertNoticeReceipts(
+            receiptTargets.map { u ->
+                AuditNoticeReceiptEntity(
+                    id = "nrc_${id}_${u.id}",
+                    auditId = id,
+                    userId = u.id,
+                    userName = u.name,
+                    roleLabel = u.designation,
+                    departmentId = department.id,
+                    readAt = null,
+                    syncState = if (offline) "PENDING" else "SYNCED"
+                )
+            }
+        )
+        dao.insertNotification(
+            NotificationEntity(
+                id = "nf_notice_${System.currentTimeMillis()}",
+                type = "Notice",
+                title = "Audit Intimation Notice — $code (${department.name})",
+                body = "${audit.title}${if (unitName.isNotBlank()) " · $unitName" else ""} scheduled from ${audit.startDate}. Mark notice as read inside Audit Overview.",
+                timestamp = nowShortTime(),
+                isRead = false,
+                targetModule = "audits",
+                targetId = id
+            )
+        )
+
+        // Optional auto-registered Periodic Return
+        if (requirePeriodicReturn && linkedReturnId != null) {
+            val coordName = deptCoords.firstOrNull()?.name ?: department.headName
+            dao.upsertPeriodicReturn(
+                PeriodicReturnEntity(
+                    id = linkedReturnId,
+                    periodLabel = "$returnFrequency · FY 2026-27",
+                    fiscalYear = "2026-27",
+                    departmentId = department.id,
+                    departmentName = department.name,
+                    status = "Draft",
+                    ownerName = coordName,
+                    dueDate = returnDueDate.ifBlank { "31 Mar 2027" },
+                    issuedParas = 0,
+                    disposedParas = 0,
+                    outstandingParas = 0,
+                    recoveryBalanceLakh = 0.0,
+                    narrative = returnInstructions.ifBlank { "Periodic return assigned from Annual Plan for $code (${audit.title})." },
+                    title = returnTitle.ifBlank { "Periodic Return — $code" },
+                    auditId = id,
+                    auditCode = code,
+                    unitName = unitName.trim(),
+                    frequency = returnFrequency,
+                    assignedFromPlan = true,
+                    syncState = if (offline) "PENDING" else "SYNCED"
+                )
+            )
+        }
+
         recordMutation(actorName, "Audit", code, "Created audit", "Added $code · $title", offline)
+        audit
+    }
+
+    suspend fun updateAudit(audit: AuditEntity, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.upsertAudit(
+            audit.copy(
+                syncState = if (offline) "PENDING" else "SYNCED",
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        recordMutation(actorName, "Audit", audit.code, "Updated audit plan", "Edited ${audit.code} · ${audit.title}", offline)
+    }
+
+    suspend fun deleteAudit(audit: AuditEntity, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.deleteAuditById(audit.id)
+        recordMutation(actorName, "Audit", audit.code, "Deleted planned audit", "Removed ${audit.code} · ${audit.title}", offline)
+    }
+
+    // ---- Audit Intimation Notice Operations ----
+
+    suspend fun resendAuditNotice(audit: AuditEntity, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        val nowStamp = nowFormatted()
+        val receipts = dao.getNoticeReceiptsForAudit(audit.id)
+        val recSummary = if (receipts.isNotEmpty()) receipts.joinToString(", ") { it.userName } else audit.departmentName
+        dao.upsertAudit(
+            audit.copy(
+                intimationSentAt = audit.intimationSentAt.ifBlank { nowStamp },
+                intimationSummary = "Audit Intimation Notice re-sent by $actorName on $nowStamp.",
+                syncState = if (offline) "PENDING" else "SYNCED",
+                updatedAt = System.currentTimeMillis()
+            )
+        )
+        dao.insertNoticeEvent(
+            AuditNoticeEventEntity(
+                id = "nev_${System.currentTimeMillis()}",
+                auditId = audit.id,
+                kind = "ManualResend",
+                title = "Audit Intimation Notice Resent",
+                note = "Notice re-dispatched to concerned department users for ${audit.code}.",
+                actorName = actorName,
+                timestamp = nowStamp,
+                recipientsSummary = recSummary,
+                syncState = if (offline) "PENDING" else "SYNCED"
+            )
+        )
+        dao.insertNotification(
+            NotificationEntity(
+                id = "nf_resend_${System.currentTimeMillis()}",
+                type = "Notice",
+                title = "Notice Resent — ${audit.code}",
+                body = "$actorName resent the Audit Intimation Notice for ${audit.title}.",
+                timestamp = nowShortTime(),
+                isRead = false,
+                targetModule = "audits",
+                targetId = audit.id
+            )
+        )
+        recordMutation(actorName, "Notice", audit.code, "Resent intimation notice", "${audit.code} notice re-dispatched", offline)
+    }
+
+    suspend fun sendAuditNoticeReminder(audit: AuditEntity, note: String, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        val nowStamp = nowFormatted()
+        val receipts = dao.getNoticeReceiptsForAudit(audit.id)
+        val recSummary = if (receipts.isNotEmpty()) receipts.joinToString(", ") { it.userName } else audit.departmentName
+        val cleanNote = note.trim().ifBlank { "Please acknowledge receipt of the Audit Intimation Notice and keep requisitioned records ready." }
+        dao.insertNoticeEvent(
+            AuditNoticeEventEntity(
+                id = "nev_${System.currentTimeMillis()}",
+                auditId = audit.id,
+                kind = "ManualReminder",
+                title = "Manual Audit Reminder Sent",
+                note = cleanNote,
+                actorName = actorName,
+                timestamp = nowStamp,
+                recipientsSummary = recSummary,
+                syncState = if (offline) "PENDING" else "SYNCED"
+            )
+        )
+        dao.insertNotification(
+            NotificationEntity(
+                id = "nf_rem_${System.currentTimeMillis()}",
+                type = "Deadline",
+                title = "Audit Reminder — ${audit.code}",
+                body = cleanNote,
+                timestamp = nowShortTime(),
+                isRead = false,
+                targetModule = "audits",
+                targetId = audit.id
+            )
+        )
+        recordMutation(actorName, "Notice", audit.code, "Sent audit reminder", "${audit.code}: ${cleanNote.take(55)}", offline)
+    }
+
+    suspend fun markAuditNoticeReadByUser(audit: AuditEntity, user: UserEntity) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        val nowStamp = nowFormatted()
+        val existing = dao.getNoticeReceiptsForAudit(audit.id).find { it.userId == user.id }
+        val receipt = existing?.copy(
+            readAt = nowStamp,
+            syncState = if (offline) "PENDING" else "SYNCED"
+        ) ?: AuditNoticeReceiptEntity(
+            id = "nrc_${audit.id}_${user.id}",
+            auditId = audit.id,
+            userId = user.id,
+            userName = user.name,
+            roleLabel = user.designation,
+            departmentId = audit.departmentId,
+            readAt = nowStamp,
+            syncState = if (offline) "PENDING" else "SYNCED"
+        )
+        dao.upsertNoticeReceipt(receipt)
+        recordMutation(user.name, "Notice", audit.code, "Acknowledged intimation notice", "${user.name} marked ${audit.code} notice as read", offline)
+    }
+
+    // ---- Auditee & Audit Template Operations ----
+
+    suspend fun upsertAuditee(item: AuditeeEntity, isNew: Boolean, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.upsertAuditee(item.copy(syncState = if (offline) "PENDING" else "SYNCED"))
+        recordMutation(actorName, "Auditee", item.code, if (isNew) "Added auditee" else "Updated auditee", item.name, offline)
+    }
+
+    suspend fun deleteAuditee(item: AuditeeEntity, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.deleteAuditeeById(item.id)
+        recordMutation(actorName, "Auditee", item.code, "Deleted auditee", item.name, offline)
+    }
+
+    suspend fun upsertAuditTemplate(item: AuditTemplateEntity, isNew: Boolean, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.upsertAuditTemplate(item.copy(syncState = if (offline) "PENDING" else "SYNCED"))
+        recordMutation(actorName, "Template", item.id, if (isNew) "Created audit template" else "Updated audit template", item.name, offline)
+    }
+
+    suspend fun deleteAuditTemplate(item: AuditTemplateEntity, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.deleteAuditTemplateById(item.id)
+        recordMutation(actorName, "Template", item.id, "Deleted audit template", item.name, offline)
     }
 
     suspend fun cycleChecklistStatus(item: ChecklistItemEntity, actorName: String) =
@@ -446,24 +712,66 @@ class AuditRepository(context: Context) {
 
     // ---- Reports, Notices, Messages ----
 
-    suspend fun advanceReportStatus(report: ReportEntity, actorName: String) =
-        withContext(Dispatchers.IO) {
-            val offline = isEffectivelyOffline.first()
-            val nextStatus = when (report.status) {
-                "Draft" -> "In Review"
-                "In Review" -> "Approved"
-                "Approved" -> "Final"
-                else -> "Final"
-            }
-            dao.upsertReport(
-                report.copy(
-                    status = nextStatus,
-                    approvedBy = if (nextStatus == "Approved" || nextStatus == "Final") actorName else report.approvedBy,
-                    syncState = if (offline) "PENDING" else "SYNCED"
-                )
-            )
-            recordMutation(actorName, "Report", report.id, "Report → $nextStatus", report.title.take(55), offline)
+    suspend fun advanceReportStatus(
+        report: ReportEntity,
+        actorName: String,
+        targetStatus: String? = null,
+        remarks: String = ""
+    ) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        val nextStatus = targetStatus ?: when (report.status) {
+            "Draft" -> "In Review"
+            "In Review" -> "Approved"
+            "Approved" -> "Final"
+            else -> "Final"
         }
+        val historyEntry = "${nowFormatted()} · $actorName → $nextStatus" +
+            if (remarks.isNotBlank()) " — \"${remarks.trim()}\"" else ""
+        val updatedHistory = listOf(report.workflowHistory, historyEntry).filter { it.isNotBlank() }.joinToString("\n")
+        dao.upsertReport(
+            report.copy(
+                status = nextStatus,
+                approvedBy = if (nextStatus == "Approved" || nextStatus == "Final") actorName else report.approvedBy,
+                signatureStatus = if (nextStatus == "Final") "DSC Signed (Verified)" else report.signatureStatus,
+                workflowHistory = updatedHistory,
+                syncState = if (offline) "PENDING" else "SYNCED"
+            )
+        )
+        recordMutation(actorName, "Report", report.id, "Report → $nextStatus", report.title.take(55), offline)
+    }
+
+    suspend fun reviseReportDraft(
+        report: ReportEntity,
+        newTitle: String,
+        newTemplateName: String,
+        newSummary: String,
+        revisionReason: String,
+        actorName: String
+    ) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        val nextRev = report.revision + 1
+        val historyEntry = "${nowFormatted()} · $actorName revised draft (v${report.version} · rev $nextRev)" +
+            if (revisionReason.isNotBlank()) " — \"${revisionReason.trim()}\"" else ""
+        val updatedHistory = listOf(report.workflowHistory, historyEntry).filter { it.isNotBlank() }.joinToString("\n")
+        dao.upsertReport(
+            report.copy(
+                title = newTitle.trim().ifBlank { report.title },
+                templateName = newTemplateName.ifBlank { report.templateName },
+                summary = newSummary.trim(),
+                revision = nextRev,
+                workflowHistory = updatedHistory,
+                syncState = if (offline) "PENDING" else "SYNCED"
+            )
+        )
+        recordMutation(actorName, "Report", report.id, "Revised draft report", "${newTitle.take(45)} (rev $nextRev)", offline)
+    }
+
+    suspend fun deleteReport(report: ReportEntity, actorName: String) = withContext(Dispatchers.IO) {
+        if (report.status in listOf("Approved", "Final")) return@withContext
+        val offline = isEffectivelyOffline.first()
+        dao.deleteReportById(report.id)
+        recordMutation(actorName, "Report", report.id, "Deleted report draft", report.title.take(55), offline)
+    }
 
     suspend fun markNoticeRead(noticeId: String) = withContext(Dispatchers.IO) {
         dao.markNoticeRead(noticeId)
@@ -702,13 +1010,16 @@ class AuditRepository(context: Context) {
         audit: AuditEntity,
         templateName: String,
         summary: String,
-        actorName: String
+        actorName: String,
+        customTitle: String = "",
+        unitName: String = audit.unitName,
+        officialInspection: Boolean = false
     ) = withContext(Dispatchers.IO) {
         val offline = isEffectivelyOffline.first()
         val id = "rep_${UUID.randomUUID().toString().take(5)}"
         val report = ReportEntity(
             id = id,
-            title = "${audit.type} Audit Report - ${audit.departmentName} (${audit.code})",
+            title = customTitle.trim().ifBlank { "${audit.type} Audit Report - ${audit.departmentName} (${audit.code})" },
             templateName = templateName,
             auditId = audit.id,
             departmentName = audit.departmentName,
@@ -720,6 +1031,11 @@ class AuditRepository(context: Context) {
             summary = summary.trim().ifBlank {
                 "Auto-compiled $templateName for ${audit.code} (${audit.departmentName}) covering fieldwork progress (${audit.progress}%) and open audit findings."
             },
+            unitName = unitName.trim(),
+            revision = 1,
+            officialInspection = officialInspection,
+            signatureStatus = "Unsigned",
+            workflowHistory = "${nowFormatted()} · $actorName generated draft (v1 · rev 1)",
             syncState = if (offline) "PENDING" else "SYNCED"
         )
         dao.upsertReport(report)
@@ -785,30 +1101,6 @@ class AuditRepository(context: Context) {
         )
     }
 
-    suspend fun recordCommitteeProceedings(
-        committee: CommitteeEntity,
-        nextPhase: String,
-        minutesText: String,
-        actorName: String
-    ) = withContext(Dispatchers.IO) {
-        val offline = isEffectivelyOffline.first()
-        dao.upsertCommittee(
-            committee.copy(
-                meetingPhase = nextPhase,
-                latestMinutes = minutesText.trim().ifBlank { committee.latestMinutes },
-                syncState = if (offline) "PENDING" else "SYNCED"
-            )
-        )
-        recordMutation(
-            actorName,
-            "Committee",
-            committee.id,
-            "Committee → $nextPhase",
-            "${committee.name}: ${minutesText.take(45)}",
-            offline
-        )
-    }
-
     suspend fun createCommittee(
         name: String,
         kind: String,
@@ -816,7 +1108,14 @@ class AuditRepository(context: Context) {
         chairName: String,
         secretaryName: String,
         cadence: String,
-        actorName: String
+        actorName: String,
+        orderRef: String = "",
+        quorum: Int = 4,
+        memberCount: Int = 6,
+        policyRef: String = "GO-114/IA-Constitution/2025",
+        recusalPolicy: String = "Members with prior executive charge recuse from affected paras.",
+        votingPolicy: String = "Consensus; Chair holds casting vote on tied dispositions.",
+        membersList: String = ""
     ) = withContext(Dispatchers.IO) {
         val offline = isEffectivelyOffline.first()
         val id = "com_${UUID.randomUUID().toString().take(5)}"
@@ -825,21 +1124,72 @@ class AuditRepository(context: Context) {
             name = name.trim(),
             kind = kind,
             departmentName = departmentName,
-            orderRef = "G.O. ${(400..999).random()}/AMS/2026",
+            orderRef = orderRef.trim().ifBlank { "G.O. ${(400..999).random()}/AMS/2026" },
             cadence = cadence,
-            quorum = 4,
+            quorum = quorum.coerceAtLeast(2),
             chairName = chairName.trim(),
             secretaryName = secretaryName.trim(),
-            memberCount = 6,
-            nextMeetingDate = "28 Dec 2026 · 11:00 AM",
-            nextMeetingVenue = "Departmental Conference Hall",
-            meetingPhase = "Scheduled",
+            memberCount = memberCount.coerceAtLeast(quorum),
             policyReady = true,
-            latestMinutes = "Committee constituted on ${todayShort()}; inaugural agenda under preparation.",
+            policyRef = policyRef.trim().ifBlank { "GO-114/IA-Constitution/2025" },
+            recusalPolicy = recusalPolicy.trim(),
+            votingPolicy = votingPolicy.trim(),
+            membersList = membersList.trim().ifBlank { "$chairName (Chair), $secretaryName (Member Secretary)" },
             syncState = if (offline) "PENDING" else "SYNCED"
         )
         dao.upsertCommittee(item)
         recordMutation(actorName, "Committee", id, "Constituted committee", item.name, offline)
+    }
+
+    suspend fun updateCommittee(committee: CommitteeEntity, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.upsertCommittee(committee.copy(syncState = if (offline) "PENDING" else "SYNCED"))
+        recordMutation(actorName, "Committee", committee.id, "Updated committee constitution", committee.name, offline)
+    }
+
+    suspend fun deleteCommittee(committee: CommitteeEntity, actorName: String) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        dao.deleteCommitteeById(committee.id)
+        recordMutation(actorName, "Committee", committee.id, "Deleted committee", committee.name, offline)
+    }
+
+    suspend fun assignPeriodicReturn(
+        title: String,
+        department: DepartmentEntity,
+        unitName: String,
+        linkedAudit: AuditEntity?,
+        frequency: String,
+        dueDate: String,
+        instructions: String,
+        actorName: String
+    ) = withContext(Dispatchers.IO) {
+        val offline = isEffectivelyOffline.first()
+        val id = "ret_${UUID.randomUUID().toString().take(5)}"
+        val coord = dao.getAllUsers().find { it.role == "coordinator" && it.departmentId == department.id }
+        val item = PeriodicReturnEntity(
+            id = id,
+            periodLabel = "$frequency · FY 2026-27",
+            fiscalYear = "2026-27",
+            departmentId = department.id,
+            departmentName = department.name,
+            status = "Draft",
+            ownerName = coord?.name ?: department.headName,
+            dueDate = dueDate.trim().ifBlank { "31 Mar 2027" },
+            issuedParas = 0,
+            disposedParas = 0,
+            outstandingParas = 0,
+            recoveryBalanceLakh = 0.0,
+            narrative = instructions.trim().ifBlank { "Assigned directly from Periodic Returns register by $actorName." },
+            title = title.trim().ifBlank { "$frequency Compliance & Para Return" },
+            auditId = linkedAudit?.id,
+            auditCode = linkedAudit?.code,
+            unitName = unitName.trim(),
+            frequency = frequency,
+            assignedFromPlan = linkedAudit != null,
+            syncState = if (offline) "PENDING" else "SYNCED"
+        )
+        dao.upsertPeriodicReturn(item)
+        recordMutation(actorName, "Return", id, "Assigned periodic return", "${department.name}: ${item.title}", offline)
     }
 
     suspend fun advancePeriodicReturn(

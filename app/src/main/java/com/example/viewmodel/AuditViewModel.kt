@@ -7,7 +7,11 @@ import com.example.data.ActivityLogEntity
 import com.example.data.AppSettingsState
 import com.example.data.AuditCommentEntity
 import com.example.data.AuditEntity
+import com.example.data.AuditNoticeEventEntity
+import com.example.data.AuditNoticeReceiptEntity
 import com.example.data.AuditRepository
+import com.example.data.AuditTemplateEntity
+import com.example.data.AuditeeEntity
 import com.example.data.ChecklistItemEntity
 import com.example.data.CommitteeEntity
 import com.example.data.DepartmentEntity
@@ -131,6 +135,18 @@ class AuditViewModel(application: Application) : AndroidViewModel(application) {
     val rolePermissions: StateFlow<List<RolePermissionEntity>> = repository.rolePermissions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val auditees: StateFlow<List<AuditeeEntity>> = repository.auditees
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val auditTemplates: StateFlow<List<AuditTemplateEntity>> = repository.auditTemplates
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allNoticeEvents: StateFlow<List<AuditNoticeEventEntity>> = repository.allNoticeEvents
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val allNoticeReceipts: StateFlow<List<AuditNoticeReceiptEntity>> = repository.allNoticeReceipts
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     private val _isBootReady = MutableStateFlow(false)
     val isBootReady: StateFlow<Boolean> = _isBootReady.asStateFlow()
 
@@ -218,6 +234,8 @@ class AuditViewModel(application: Application) : AndroidViewModel(application) {
     fun observeEvidence(auditId: String): Flow<List<EvidenceEntity>> = repository.observeEvidence(auditId)
     fun observeComments(auditId: String): Flow<List<AuditCommentEntity>> = repository.observeComments(auditId)
     fun observeFindingsForAudit(auditId: String): Flow<List<FindingEntity>> = repository.observeFindingsForAudit(auditId)
+    fun observeNoticeEventsForAudit(auditId: String): Flow<List<AuditNoticeEventEntity>> = repository.observeNoticeEventsForAudit(auditId)
+    fun observeNoticeReceiptsForAudit(auditId: String): Flow<List<AuditNoticeReceiptEntity>> = repository.observeNoticeReceiptsForAudit(auditId)
 
     // ---- Audit Actions ----
 
@@ -227,13 +245,128 @@ class AuditViewModel(application: Application) : AndroidViewModel(application) {
         department: DepartmentEntity,
         priority: String,
         leadAuditor: UserEntity,
-        budgetLakh: Double
+        budgetLakh: Double,
+        unitName: String = "",
+        auditMode: String = "Standard",
+        frequency: String = "One-time",
+        customIntervalLabel: String = "",
+        startDate: String = AuditRepository.todayShort(),
+        endDate: String = "30 Jan 2027",
+        estimatedDays: Int = 45,
+        objectives: String = "",
+        scope: String = "",
+        templateId: String? = null,
+        requirePeriodicReturn: Boolean = false,
+        returnFrequency: String = "Quarterly",
+        returnDueDate: String = "31 Mar 2027",
+        returnTitle: String = "",
+        returnInstructions: String = ""
     ) {
         val actor = currentUser.value?.name ?: "Audit Officer"
         viewModelScope.launch {
-            repository.createAudit(title, type, department, priority, leadAuditor, budgetLakh, actor)
+            repository.createAudit(
+                title = title,
+                type = type,
+                department = department,
+                priority = priority,
+                leadAuditor = leadAuditor,
+                budgetLakh = budgetLakh,
+                actorName = actor,
+                unitName = unitName,
+                auditMode = auditMode,
+                frequency = frequency,
+                customIntervalLabel = customIntervalLabel,
+                startDate = startDate,
+                endDate = endDate,
+                estimatedDays = estimatedDays,
+                objectives = objectives,
+                scope = scope,
+                templateId = templateId,
+                requirePeriodicReturn = requirePeriodicReturn,
+                returnFrequency = returnFrequency,
+                returnDueDate = returnDueDate,
+                returnTitle = returnTitle,
+                returnInstructions = returnInstructions
+            )
             val suffix = if (isEffectivelyOffline.value) " (saved offline)" else ""
-            showMessage("Audit created$suffix")
+            val returnMsg = if (requirePeriodicReturn) " + Periodic Return registered" else ""
+            showMessage("Audit planned · Intimation Notice dispatched$returnMsg$suffix")
+        }
+    }
+
+    fun updateAudit(audit: AuditEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.updateAudit(audit, actor)
+            showMessage("${audit.code} updated")
+        }
+    }
+
+    fun deleteAudit(audit: AuditEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.deleteAudit(audit, actor)
+            showMessage("${audit.code} deleted from Annual Plan")
+        }
+    }
+
+    // ---- Audit Intimation Notice Actions ----
+
+    fun resendAuditNotice(audit: AuditEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.resendAuditNotice(audit, actor)
+            showMessage("Audit Intimation Notice resent for ${audit.code}")
+        }
+    }
+
+    fun sendAuditNoticeReminder(audit: AuditEntity, note: String) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.sendAuditNoticeReminder(audit, note, actor)
+            showMessage("Reminder sent to ${audit.departmentName}")
+        }
+    }
+
+    fun markAuditNoticeRead(audit: AuditEntity) {
+        val user = currentUser.value ?: return
+        viewModelScope.launch {
+            repository.markAuditNoticeReadByUser(audit, user)
+            showMessage("Notice marked as read · Receipt recorded")
+        }
+    }
+
+    // ---- Auditee & Audit Template Actions ----
+
+    fun saveAuditee(item: AuditeeEntity, isNew: Boolean) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.upsertAuditee(item, isNew, actor)
+            showMessage(if (isNew) "Auditee '${item.name}' added" else "Auditee updated")
+        }
+    }
+
+    fun deleteAuditee(item: AuditeeEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.deleteAuditee(item, actor)
+            showMessage("Auditee removed")
+        }
+    }
+
+    fun saveAuditTemplate(item: AuditTemplateEntity, isNew: Boolean) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.upsertAuditTemplate(item, isNew, actor)
+            showMessage(if (isNew) "Audit template '${item.name}' saved" else "Audit template updated")
+        }
+    }
+
+    fun deleteAuditTemplate(item: AuditTemplateEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.deleteAuditTemplate(item, actor)
+            showMessage("Audit template removed")
         }
     }
 
@@ -323,11 +456,33 @@ class AuditViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Reports, Notices & Messages ----
 
-    fun advanceReportStatus(report: ReportEntity) {
+    fun advanceReportStatus(report: ReportEntity, targetStatus: String? = null, remarks: String = "") {
         val actor = currentUser.value?.name ?: "Audit Director"
         viewModelScope.launch {
-            repository.advanceReportStatus(report, actor)
-            showMessage("Report workflow updated")
+            repository.advanceReportStatus(report, actor, targetStatus, remarks)
+            showMessage("Report moved to ${targetStatus ?: "next stage"}")
+        }
+    }
+
+    fun reviseReportDraft(
+        report: ReportEntity,
+        newTitle: String,
+        newTemplateName: String,
+        newSummary: String,
+        revisionReason: String
+    ) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.reviseReportDraft(report, newTitle, newTemplateName, newSummary, revisionReason, actor)
+            showMessage("Draft revision saved (rev ${report.revision + 1})")
+        }
+    }
+
+    fun deleteReport(report: ReportEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.deleteReport(report, actor)
+            showMessage("Report draft deleted")
         }
     }
 
@@ -542,10 +697,17 @@ class AuditViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun generateReport(audit: AuditEntity, templateName: String, summary: String) {
+    fun generateReport(
+        audit: AuditEntity,
+        templateName: String,
+        summary: String,
+        customTitle: String = "",
+        unitName: String = audit.unitName,
+        officialInspection: Boolean = false
+    ) {
         val actor = currentUser.value?.name ?: "Audit Officer"
         viewModelScope.launch {
-            repository.generateReport(audit, templateName, summary, actor)
+            repository.generateReport(audit, templateName, summary, actor, customTitle, unitName, officialInspection)
             val suffix = if (isEffectivelyOffline.value) " (queued offline)" else ""
             showMessage("Draft report generated$suffix")
         }
@@ -585,28 +747,61 @@ class AuditViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun recordCommitteeProceedings(committee: CommitteeEntity, nextPhase: String, minutesText: String) {
-        val actor = currentUser.value?.name ?: "Audit Officer"
-        viewModelScope.launch {
-            repository.recordCommitteeProceedings(committee, nextPhase, minutesText, actor)
-            val suffix = if (isEffectivelyOffline.value) " (queued offline)" else ""
-            showMessage("Committee updated → $nextPhase$suffix")
-        }
-    }
-
     fun createCommittee(
         name: String,
         kind: String,
         departmentName: String,
         chairName: String,
         secretaryName: String,
-        cadence: String
+        cadence: String,
+        orderRef: String = "",
+        quorum: Int = 4,
+        memberCount: Int = 6,
+        policyRef: String = "GO-114/IA-Constitution/2025",
+        recusalPolicy: String = "Members with prior executive charge recuse from affected paras.",
+        votingPolicy: String = "Consensus; Chair holds casting vote on tied dispositions.",
+        membersList: String = ""
     ) {
         val actor = currentUser.value?.name ?: "Audit Officer"
         viewModelScope.launch {
-            repository.createCommittee(name, kind, departmentName, chairName, secretaryName, cadence, actor)
+            repository.createCommittee(
+                name, kind, departmentName, chairName, secretaryName, cadence, actor,
+                orderRef, quorum, memberCount, policyRef, recusalPolicy, votingPolicy, membersList
+            )
             val suffix = if (isEffectivelyOffline.value) " (queued offline)" else ""
-            showMessage("Committee constituted$suffix")
+            showMessage("Committee constitution saved$suffix")
+        }
+    }
+
+    fun updateCommittee(committee: CommitteeEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.updateCommittee(committee, actor)
+            showMessage("Committee '${committee.name}' updated")
+        }
+    }
+
+    fun deleteCommittee(committee: CommitteeEntity) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.deleteCommittee(committee, actor)
+            showMessage("Committee '${committee.name}' deleted")
+        }
+    }
+
+    fun assignPeriodicReturn(
+        title: String,
+        department: DepartmentEntity,
+        unitName: String,
+        linkedAudit: AuditEntity?,
+        frequency: String,
+        dueDate: String,
+        instructions: String
+    ) {
+        val actor = currentUser.value?.name ?: "Audit Officer"
+        viewModelScope.launch {
+            repository.assignPeriodicReturn(title, department, unitName, linkedAudit, frequency, dueDate, instructions, actor)
+            showMessage("Periodic return assigned to ${department.name}")
         }
     }
 

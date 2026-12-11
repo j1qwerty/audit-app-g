@@ -365,7 +365,7 @@ fun WorkflowDemoOverlay(
 
 /**
  * Dedicated Workflow Demos Launcher screen accessible from Home Quick Modules & Navigation Drawer.
- * Lists all 17 interactive end-to-end workflows with individual Play buttons plus "Demo All Workflows".
+ * Lists all 18 interactive end-to-end workflows with individual Play buttons plus "Demo All Workflows".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

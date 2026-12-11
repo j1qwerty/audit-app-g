@@ -53,6 +53,14 @@ data class AuditEntity(
     val scope: String,
     val riskScore: Int,
     val progress: Int,
+    val unitName: String = "", // Office / Unit (blank = Department-wide)
+    val auditMode: String = "Standard", // Standard, Pre-audit, Post-audit, Concurrent, Special
+    val frequency: String = "One-time", // One-time, Monthly, Quarterly, Yearly, Custom
+    val customIntervalLabel: String = "", // e.g., "Every 6 months"
+    val templateId: String? = null,
+    val periodicReturnId: String? = null,
+    val intimationSentAt: String = "",
+    val intimationSummary: String = "",
     val syncState: String = "SYNCED", // SYNCED, PENDING
     val updatedAt: Long = System.currentTimeMillis()
 )
@@ -197,6 +205,11 @@ data class ReportEntity(
     val approvedBy: String?,
     val version: Int,
     val summary: String,
+    val unitName: String = "",
+    val revision: Int = 1,
+    val officialInspection: Boolean = false,
+    val signatureStatus: String = "Unsigned", // Unsigned, DSC Signed (Verified)
+    val workflowHistory: String = "", // Newline-separated timeline entries
     val syncState: String = "SYNCED"
 )
 
@@ -294,11 +307,13 @@ data class CommitteeEntity(
     val chairName: String,
     val secretaryName: String,
     val memberCount: Int,
-    val nextMeetingDate: String,
-    val nextMeetingVenue: String,
-    val meetingPhase: String, // Scheduled, Agenda Circulated, Minutes Confirmed
-    val policyReady: Boolean,
-    val latestMinutes: String,
+    val policyReady: Boolean = true,
+    val policyRef: String = "GO-114/IA-Constitution/2025",
+    val recusalPolicy: String = "Members with prior executive charge recuse from affected paras.",
+    val votingPolicy: String = "Consensus; Chair holds casting vote on tied dispositions.",
+    val membersList: String = "",
+    val startDate: String = "01 Apr 2025",
+    val endDate: String = "31 Mar 2028",
     val syncState: String = "SYNCED"
 )
 
@@ -317,6 +332,12 @@ data class PeriodicReturnEntity(
     val outstandingParas: Int,
     val recoveryBalanceLakh: Double,
     val narrative: String,
+    val title: String = "",
+    val auditId: String? = null,
+    val auditCode: String? = null,
+    val unitName: String = "",
+    val frequency: String = "Quarterly",
+    val assignedFromPlan: Boolean = false,
     val syncState: String = "SYNCED"
 )
 
@@ -351,5 +372,75 @@ data class RolePermissionEntity(
     val roleLabel: String,
     val description: String,
     val actionsCsv: String,
+    val syncState: String = "SYNCED"
+)
+
+// ---- AuditManagement-g-main Entities: Simplified Auditees, Audit Templates & Intimation Notices ----
+
+@Entity(tableName = "auditees")
+data class AuditeeEntity(
+    @PrimaryKey val id: String,
+    val code: String,
+    val name: String,
+    val departmentId: String,
+    val departmentName: String,
+    val unitName: String = "",
+    val category: String, // DDO / Treasury, Works Division, Health Store, Autonomous Body, Scheme Unit, Revenue Unit, IT Infrastructure
+    val district: String,
+    val contactName: String = "",
+    val riskBand: String, // Critical, High, Medium, Low
+    val riskScore: Int,
+    val defaultFrequency: String = "Yearly",
+    val syncState: String = "SYNCED"
+)
+
+@Entity(tableName = "audit_templates")
+data class AuditTemplateEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val auditeeId: String? = null,
+    val auditeeName: String = "",
+    val departmentId: String,
+    val departmentName: String,
+    val unitName: String = "",
+    val type: String, // Financial, Performance, Compliance, IT, Forensic
+    val auditMode: String = "Standard",
+    val priority: String = "High",
+    val riskScore: Int = 70,
+    val leadAuditorId: String? = null,
+    val leadAuditorName: String = "",
+    val frequency: String = "Yearly",
+    val customIntervalLabel: String = "",
+    val requirePeriodicReturn: Boolean = false,
+    val returnFrequency: String = "Quarterly",
+    val returnTitle: String = "",
+    val objectives: String = "",
+    val scope: String = "",
+    val syncState: String = "SYNCED"
+)
+
+@Entity(tableName = "audit_notice_events")
+data class AuditNoticeEventEntity(
+    @PrimaryKey val id: String,
+    val auditId: String,
+    val kind: String, // Initial, AutoReminder, ManualResend, ManualReminder
+    val milestoneKey: String = "", // created_plus_1d, start_minus_7d, start_minus_1d, audit_day
+    val title: String,
+    val note: String,
+    val actorName: String,
+    val timestamp: String,
+    val recipientsSummary: String,
+    val syncState: String = "SYNCED"
+)
+
+@Entity(tableName = "audit_notice_receipts")
+data class AuditNoticeReceiptEntity(
+    @PrimaryKey val id: String,
+    val auditId: String,
+    val userId: String,
+    val userName: String,
+    val roleLabel: String,
+    val departmentId: String,
+    val readAt: String? = null, // null = Unread
     val syncState: String = "SYNCED"
 )

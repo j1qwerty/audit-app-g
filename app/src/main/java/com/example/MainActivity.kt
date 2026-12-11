@@ -91,7 +91,6 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -107,6 +106,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.data.AuditTemplateEntity
+import com.example.data.AuditeeEntity
 import com.example.data.UserEntity
 import com.example.ui.components.LocalDemoHighlightTarget
 import com.example.ui.components.LocalDemoTabCommand
@@ -133,6 +134,7 @@ import com.example.ui.screens.FindingsComplianceScreen
 import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.NoticesSubScreen
 import com.example.ui.screens.NotificationDrawerOverlay
+import com.example.ui.screens.PlanAuditPayload
 import com.example.ui.screens.PlanningScreen
 import com.example.ui.screens.ProfileScreen
 import com.example.ui.screens.ProjectGuideScreen
@@ -221,6 +223,10 @@ fun AuditManagerApp(
     val notifications by viewModel.notifications.collectAsStateWithLifecycle()
     val loginEvents by viewModel.loginEvents.collectAsStateWithLifecycle()
     val rolePermissions by viewModel.rolePermissions.collectAsStateWithLifecycle()
+    val auditees by viewModel.auditees.collectAsStateWithLifecycle()
+    val auditTemplates by viewModel.auditTemplates.collectAsStateWithLifecycle()
+    val allNoticeEvents by viewModel.allNoticeEvents.collectAsStateWithLifecycle()
+    val allNoticeReceipts by viewModel.allNoticeReceipts.collectAsStateWithLifecycle()
     val snackbarMsg by viewModel.snackbarMessage.collectAsStateWithLifecycle()
     val openedDocument by viewModel.openedDocument.collectAsStateWithLifecycle()
 
@@ -255,7 +261,6 @@ fun AuditManagerApp(
     var showNotificationDrawer by remember { mutableStateOf(false) }
     var lastBackPressAt by remember { mutableLongStateOf(0L) }
     var demoState by remember { mutableStateOf(ActiveDemoState()) }
-    val latestDemoState by rememberUpdatedState(demoState)
 
     val unreadNotifCount = remember(notifications) { notifications.count { !it.isRead } }
     val unreadChatCount = remember(messages, user.name) {
@@ -385,6 +390,76 @@ fun AuditManagerApp(
             ?: audits.firstOrNull()
 
         when (mutationKey) {
+            "create_demo_template_and_audit" -> {
+                if (hfwDept != null) {
+                    val unitName = "Directorate of Medical Health"
+                    val auditeeId = "auditee_demo_${UUID.randomUUID().toString().take(5)}"
+                    viewModel.saveAuditee(
+                        AuditeeEntity(
+                            id = auditeeId,
+                            code = "AUD-DEMO",
+                            name = "Demo District Hospital",
+                            departmentId = hfwDept.id,
+                            departmentName = hfwDept.name,
+                            unitName = unitName,
+                            category = "District Hospital",
+                            district = "Lucknow",
+                            contactName = "Dr. R. K. Verma (CMS)",
+                            riskBand = "High",
+                            riskScore = 82,
+                            defaultFrequency = "Quarterly"
+                        ),
+                        isNew = true
+                    )
+                    val tplId = "tpl_demo_${UUID.randomUUID().toString().take(5)}"
+                    viewModel.saveAuditTemplate(
+                        AuditTemplateEntity(
+                            id = tplId,
+                            name = "Demo Bi-Annual Hospital Template",
+                            auditeeId = auditeeId,
+                            auditeeName = "Demo District Hospital",
+                            departmentId = hfwDept.id,
+                            departmentName = hfwDept.name,
+                            unitName = unitName,
+                            type = "Financial",
+                            auditMode = "Post-audit",
+                            priority = "High",
+                            riskScore = 82,
+                            leadAuditorId = seniorUser.id,
+                            leadAuditorName = seniorUser.name,
+                            frequency = "Custom",
+                            customIntervalLabel = "Every 6 Months",
+                            requirePeriodicReturn = true,
+                            returnFrequency = "Quarterly",
+                            returnTitle = "Demo Planned Audit Return",
+                            objectives = "Verify hospital procurement, NHM funds and treasury reconciliation.",
+                            scope = "All vouchers & drug store ledgers for FY 2026-27."
+                        ),
+                        isNew = true
+                    )
+                    viewModel.createAudit(
+                        title = "Demo Financial Audit — District Hospital",
+                        type = "Financial",
+                        department = hfwDept,
+                        priority = "High",
+                        leadAuditor = seniorUser,
+                        budgetLakh = 10.0,
+                        unitName = unitName,
+                        auditMode = "Post-audit",
+                        frequency = "Custom",
+                        customIntervalLabel = "Every 6 Months",
+                        estimatedDays = 30,
+                        objectives = "Verify hospital procurement, NHM funds and treasury reconciliation.",
+                        scope = "All vouchers & drug store ledgers for FY 2026-27.",
+                        templateId = tplId,
+                        requirePeriodicReturn = true,
+                        returnFrequency = "Quarterly",
+                        returnDueDate = "31 Mar 2027",
+                        returnTitle = "Demo Planned Audit Return",
+                        returnInstructions = "Submit quarterly para compliance and expenditure summary."
+                    )
+                }
+            }
             "create_demo_preaudit" -> {
                 if (hfwDept != null) {
                     viewModel.createAudit(
@@ -393,7 +468,10 @@ fun AuditManagerApp(
                         department = hfwDept,
                         priority = "High",
                         leadAuditor = seniorUser,
-                        budgetLakh = 14.5
+                        budgetLakh = 14.5,
+                        unitName = "Directorate of Medical Health",
+                        auditMode = "Pre-audit",
+                        frequency = "Quarterly"
                     )
                 }
             }
@@ -405,7 +483,72 @@ fun AuditManagerApp(
                         department = hfwDept,
                         priority = "High",
                         leadAuditor = seniorUser,
-                        budgetLakh = 18.0
+                        budgetLakh = 18.0,
+                        unitName = "Directorate of Medical Health",
+                        auditMode = "Post-audit",
+                        frequency = "Quarterly"
+                    )
+                }
+            }
+            "resend_demo_notice" -> {
+                val noticeAudit = audits.find { it.id == "a2" } ?: targetAudit
+                noticeAudit?.let { viewModel.resendAuditNotice(it) }
+            }
+            "send_demo_notice_reminder" -> {
+                val noticeAudit = audits.find { it.id == "a2" } ?: targetAudit
+                noticeAudit?.let {
+                    viewModel.sendAuditNoticeReminder(
+                        it,
+                        "Please keep e-Hospital logs and HMIS registers ready for verification."
+                    )
+                }
+            }
+            "mark_demo_notice_read" -> {
+                val noticeAudit = audits.find { it.id == "a2" } ?: targetAudit
+                noticeAudit?.let { viewModel.markAuditNoticeRead(it) }
+            }
+            "edit_demo_committee" -> {
+                val firstCom = committees.firstOrNull()
+                firstCom?.let {
+                    viewModel.updateCommittee(
+                        it.copy(orderRef = "DEMO-COMM-2026")
+                    )
+                }
+            }
+            "assign_demo_return" -> {
+                if (hfwDept != null) {
+                    viewModel.assignPeriodicReturn(
+                        title = "Demo Quarterly Compliance Return",
+                        department = hfwDept,
+                        unitName = "Directorate of Medical Health",
+                        linkedAudit = audits.find { it.id == "a1" } ?: targetAudit,
+                        frequency = "Quarterly",
+                        dueDate = "31 Mar 2027",
+                        instructions = "Submit quarterly para compliance and expenditure status."
+                    )
+                }
+            }
+            "submit_demo_return" -> {
+                val ret = periodicReturns.firstOrNull {
+                    it.title.contains("Demo Quarterly", true) || it.status == "Pending"
+                } ?: periodicReturns.firstOrNull()
+                ret?.let {
+                    viewModel.advancePeriodicReturn(
+                        ret = it,
+                        nextStatus = "Submitted",
+                        narrative = "Demo Submission: Quarterly compliance status compiled and verified."
+                    )
+                }
+            }
+            "accept_demo_return" -> {
+                val ret = periodicReturns.firstOrNull {
+                    it.title.contains("Demo Quarterly", true) || it.status == "Submitted"
+                } ?: periodicReturns.firstOrNull()
+                ret?.let {
+                    viewModel.advancePeriodicReturn(
+                        ret = it,
+                        nextStatus = "Accepted",
+                        narrative = "Demo Acceptance: Verified and accepted for Directorate & State consolidation."
                     )
                 }
             }
@@ -484,17 +627,33 @@ fun AuditManagerApp(
                 }
             }
             "generate_demo_report" -> {
-                targetAudit?.let {
+                val repAudit = audits.find { it.id == "a1" } ?: targetAudit
+                repAudit?.let {
                     viewModel.generateReport(
                         audit = it,
                         templateName = "Detailed Audit Report (Bilingual)",
-                        summary = "Demo automated draft consolidating verified fieldwork findings and PFMS observations."
+                        summary = "Demo automated draft consolidating verified fieldwork findings and PFMS observations.",
+                        customTitle = "Demo Detailed Audit Report — ${it.code}",
+                        unitName = it.unitName.ifBlank { "Directorate of Medical Health" },
+                        officialInspection = false
+                    )
+                }
+            }
+            "revise_demo_report" -> {
+                val draftRep = reports.firstOrNull { it.status == "Draft" } ?: reports.firstOrNull()
+                draftRep?.let {
+                    viewModel.reviseReportDraft(
+                        report = it,
+                        newTitle = it.title,
+                        newTemplateName = it.templateName,
+                        newSummary = "Revised after verification: ${it.summary}",
+                        revisionReason = "Live Demo revision incorporating fieldwork cross-checks."
                     )
                 }
             }
             "advance_demo_report" -> {
                 val rep = reports.firstOrNull { it.status != "Final" } ?: reports.firstOrNull()
-                rep?.let { viewModel.advanceReportStatus(it) }
+                rep?.let { viewModel.advanceReportStatus(it, null, "Reviewed and approved during live workflow demo.") }
             }
             "review_demo_pfms" -> {
                 val txn = flaggedTransactions.firstOrNull { it.reviewStatus == "Pending review" }
@@ -546,6 +705,8 @@ fun AuditManagerApp(
     }
 
     // Live pause-aware & speed-reactive Workflow Demo runner
+    // Always mutates `demoState` directly (never copying from stale `rememberUpdatedState`)
+    // and guarantees `loginRolePreviewKey` is cleared automatically after ReloginAs.
     LaunchedEffect(
         demoState.isActive,
         demoState.currentFlowIndex,
@@ -554,53 +715,66 @@ fun AuditManagerApp(
     ) {
         val state = demoState
         if (!state.isActive || state.isComplete) return@LaunchedEffect
-        val flow = state.currentFlow ?: return@LaunchedEffect
         val step = state.currentStep ?: return@LaunchedEffect
 
         suspend fun demoDelay(baseMs: Long) {
             var elapsed = 0f
             while (elapsed < baseMs) {
-                if (!latestDemoState.isActive) return
-                if (latestDemoState.isPaused) {
+                if (!demoState.isActive) return
+                if (demoState.isPaused) {
                     delay(80L)
                 } else {
                     val tick = 50L
                     delay(tick)
-                    elapsed += tick * latestDemoState.speed.coerceIn(0.25f, 6f)
+                    elapsed += tick * demoState.speed.coerceIn(0.25f, 6f)
                 }
             }
         }
 
-        demoState = latestDemoState.copy(
+        demoState = demoState.copy(
             statusMessage = step.message,
-            actorRole = step.actorRole
+            actorRole = step.actorRole,
+            loginRolePreviewKey = if (step.action is DemoStepAction.ReloginAs) step.action.roleKey else null
         )
 
         when (val action = step.action) {
             is DemoStepAction.ReloginAs -> {
                 showNotificationDrawer = false
-                demoState = latestDemoState.copy(
+                // Phase 1: Show LoginScreen & highlight target role card
+                demoState = demoState.copy(
                     loginRolePreviewKey = action.roleKey,
                     highlightTarget = "login_role_${action.roleKey}"
                 )
-                demoDelay((step.durationMs * 58L) / 100L)
-                if (!latestDemoState.isActive) return@LaunchedEffect
+                demoDelay((step.durationMs * 42L) / 100L)
+                if (!demoState.isActive) return@LaunchedEffect
+
+                // Phase 2: Highlight "Open Audit Workspace" button
+                demoState = demoState.copy(
+                    loginRolePreviewKey = action.roleKey,
+                    highlightTarget = "login_submit_button"
+                )
+                demoDelay((step.durationMs * 28L) / 100L)
+                if (!demoState.isActive) return@LaunchedEffect
+
+                // Phase 3: Execute real sign-in and automatically dismiss LoginScreen overlay
                 val targetUser = users.find { it.role.equals(action.roleKey, ignoreCase = true) }
                 if (targetUser != null) {
                     viewModel.signIn(targetUser.id)
                 }
-                demoDelay(450L)
-                if (!latestDemoState.isActive) return@LaunchedEffect
-                demoState = latestDemoState.copy(
+                demoDelay(260L)
+                if (!demoState.isActive) return@LaunchedEffect
+                demoState = demoState.copy(
                     loginRolePreviewKey = null,
                     highlightTarget = null
                 )
+                demoDelay(140L)
             }
 
             is DemoStepAction.Navigate -> {
                 showNotificationDrawer = false
-                if (action.openFirstAudit || action.moduleKey == "audit_detail") {
-                    val picked = audits.firstOrNull { it.status == "In Progress" }
+                if (action.openFirstAudit || action.openAuditId != null || action.moduleKey == "audit_detail") {
+                    val picked = action.openAuditId?.let { id -> audits.find { it.id == id } }
+                        ?: audits.firstOrNull { it.status == "In Progress" }
                         ?: audits.getOrNull(action.openAuditIndex)
                         ?: audits.firstOrNull()
                     activeSubModule = null
@@ -609,12 +783,14 @@ fun AuditManagerApp(
                     navigateToModule(action.moduleKey)
                 }
                 if (action.screenKey != null && action.tabIndex != null) {
-                    demoState = latestDemoState.copy(
+                    demoState = demoState.copy(
+                        loginRolePreviewKey = null,
                         tabCommand = action.screenKey to action.tabIndex,
                         highlightTarget = action.tabKey?.let { "tab:$it" }
                     )
                 } else {
-                    demoState = latestDemoState.copy(
+                    demoState = demoState.copy(
+                        loginRolePreviewKey = null,
                         highlightTarget = action.tabKey?.let { "tab:$it" }
                     )
                 }
@@ -622,10 +798,14 @@ fun AuditManagerApp(
             }
 
             is DemoStepAction.SwitchTab -> {
-                demoState = latestDemoState.copy(highlightTarget = "tab:${action.tabKey}")
+                demoState = demoState.copy(
+                    loginRolePreviewKey = null,
+                    highlightTarget = "tab:${action.tabKey}"
+                )
                 demoDelay(420L)
-                if (!latestDemoState.isActive) return@LaunchedEffect
-                demoState = latestDemoState.copy(
+                if (!demoState.isActive) return@LaunchedEffect
+                demoState = demoState.copy(
+                    loginRolePreviewKey = null,
                     tabCommand = action.screenKey to action.tabIndex,
                     highlightTarget = "tab:${action.tabKey}"
                 )
@@ -633,44 +813,60 @@ fun AuditManagerApp(
             }
 
             is DemoStepAction.Highlight -> {
-                demoState = latestDemoState.copy(highlightTarget = action.targetKey)
+                demoState = demoState.copy(
+                    loginRolePreviewKey = null,
+                    highlightTarget = action.targetKey
+                )
                 demoDelay(step.durationMs)
             }
 
             is DemoStepAction.ToggleNotificationDrawer -> {
                 if (action.open) {
-                    demoState = latestDemoState.copy(highlightTarget = "topbar_notifications")
+                    demoState = demoState.copy(
+                        loginRolePreviewKey = null,
+                        highlightTarget = "topbar_notifications"
+                    )
                     demoDelay(420L)
-                    if (!latestDemoState.isActive) return@LaunchedEffect
+                    if (!demoState.isActive) return@LaunchedEffect
                     showNotificationDrawer = true
-                    demoState = latestDemoState.copy(highlightTarget = "notification_drawer")
+                    demoState = demoState.copy(
+                        loginRolePreviewKey = null,
+                        highlightTarget = "notification_drawer"
+                    )
                     demoDelay((step.durationMs - 420L).coerceAtLeast(900L))
                 } else {
                     showNotificationDrawer = false
-                    demoState = latestDemoState.copy(highlightTarget = null)
+                    demoState = demoState.copy(
+                        loginRolePreviewKey = null,
+                        highlightTarget = null
+                    )
                     demoDelay(step.durationMs)
                 }
             }
 
             is DemoStepAction.PerformMutation -> {
-                demoState = latestDemoState.copy(highlightTarget = action.targetKey)
+                demoState = demoState.copy(
+                    loginRolePreviewKey = null,
+                    highlightTarget = action.targetKey
+                )
                 demoDelay(550L)
-                if (!latestDemoState.isActive) return@LaunchedEffect
+                if (!demoState.isActive) return@LaunchedEffect
                 executeDemoMutation(action.mutationKey)
                 demoDelay((step.durationMs - 550L).coerceAtLeast(900L))
             }
         }
 
-        if (!latestDemoState.isActive || latestDemoState.isComplete) return@LaunchedEffect
+        if (!demoState.isActive || demoState.isComplete) return@LaunchedEffect
 
-        // Advance to next step / next workflow
-        val cur = latestDemoState
+        // Advance to next step / next workflow (always reading fresh demoState & clearing loginRolePreviewKey)
+        val cur = demoState
         val curFlowSteps = cur.queue.getOrNull(cur.currentFlowIndex)?.steps?.size ?: 0
         val nextStepIdx = cur.currentStepIndex + 1
         if (nextStepIdx < curFlowSteps) {
             val nextStep = cur.queue[cur.currentFlowIndex].steps[nextStepIdx]
             demoState = cur.copy(
                 currentStepIndex = nextStepIdx,
+                loginRolePreviewKey = null,
                 statusMessage = nextStep.message,
                 actorRole = nextStep.actorRole
             )
@@ -681,6 +877,7 @@ fun AuditManagerApp(
                 demoState = cur.copy(
                     currentFlowIndex = nextFlowIdx,
                     currentStepIndex = 0,
+                    loginRolePreviewKey = null,
                     statusMessage = nextStep?.message ?: "",
                     actorRole = nextStep?.actorRole ?: "System"
                 )
@@ -984,16 +1181,26 @@ fun AuditManagerApp(
                                         val workpapers by viewModel.observeWorkpapers(auditId).collectAsStateWithLifecycle(initialValue = emptyList())
                                         val evidence by viewModel.observeEvidence(auditId).collectAsStateWithLifecycle(initialValue = emptyList())
                                         val comments by viewModel.observeComments(auditId).collectAsStateWithLifecycle(initialValue = emptyList())
+                                        val noticeEvents by viewModel.observeNoticeEventsForAudit(auditId).collectAsStateWithLifecycle(initialValue = emptyList())
+                                        val noticeReceipts by viewModel.observeNoticeReceiptsForAudit(auditId).collectAsStateWithLifecycle(initialValue = emptyList())
 
                                         audit?.let { currentAudit ->
+                                            val auditReports = remember(reports, currentAudit.id) {
+                                                reports.filter { it.auditId == currentAudit.id }
+                                            }
                                             AuditDetailScreen(
                                                 audit = currentAudit,
+                                                currentUser = user,
                                                 checklist = checklist,
                                                 findings = auditFindings,
                                                 workpapers = workpapers,
                                                 evidence = evidence,
                                                 comments = comments,
                                                 observations = observations,
+                                                departments = departments,
+                                                noticeEvents = noticeEvents,
+                                                noticeReceipts = noticeReceipts,
+                                                auditReports = auditReports,
                                                 canExecute = viewModel.canPerform("audit.execute"),
                                                 canApprove = viewModel.canPerform("audit.approve"),
                                                 onBack = { activeAuditId = null },
@@ -1008,7 +1215,18 @@ fun AuditManagerApp(
                                                 onAddEvidence = { name, desc ->
                                                     viewModel.addAuditEvidence(currentAudit.id, name, desc)
                                                 },
-                                                onAddComment = { text -> viewModel.addAuditComment(currentAudit.id, text) }
+                                                onAddComment = { text -> viewModel.addAuditComment(currentAudit.id, text) },
+                                                onResendNotice = { viewModel.resendAuditNotice(currentAudit) },
+                                                onSendNoticeReminder = { note -> viewModel.sendAuditNoticeReminder(currentAudit, note) },
+                                                onMarkNoticeRead = { viewModel.markAuditNoticeRead(currentAudit) },
+                                                onGenerateReport = { a, tpl, summary, customTitle, unitName, official ->
+                                                    viewModel.generateReport(a, tpl, summary, customTitle, unitName, official)
+                                                },
+                                                onReviseReport = viewModel::reviseReportDraft,
+                                                onAdvanceReport = { rep, targetSt, remarks ->
+                                                    viewModel.advanceReportStatus(rep, targetSt, remarks)
+                                                },
+                                                onDeleteReport = viewModel::deleteReport
                                             )
                                         }
                                     }
@@ -1018,13 +1236,45 @@ fun AuditManagerApp(
                                             audits = audits,
                                             departments = departments,
                                             users = users,
-                                            committees = committees,
+                                            auditees = auditees,
+                                            auditTemplates = auditTemplates,
+                                            noticeReceipts = allNoticeReceipts,
                                             canCreateAudit = viewModel.canPerform("audit.create"),
                                             onOpenAudit = { id ->
                                                 activeSubModule = null
                                                 activeAuditId = id
                                             },
-                                            onCreateAudit = viewModel::createAudit,
+                                            onCreateAudit = { p: PlanAuditPayload ->
+                                                viewModel.createAudit(
+                                                    title = p.title,
+                                                    type = p.type,
+                                                    department = p.department,
+                                                    priority = p.priority,
+                                                    leadAuditor = p.leadAuditor,
+                                                    budgetLakh = p.budgetLakh,
+                                                    unitName = p.unitName,
+                                                    auditMode = p.auditMode,
+                                                    frequency = p.frequency,
+                                                    customIntervalLabel = p.customIntervalLabel,
+                                                    startDate = p.startDate,
+                                                    endDate = p.endDate,
+                                                    estimatedDays = p.estimatedDays,
+                                                    objectives = p.objectives,
+                                                    scope = p.scope,
+                                                    templateId = p.templateId,
+                                                    requirePeriodicReturn = p.requirePeriodicReturn,
+                                                    returnFrequency = p.returnFrequency,
+                                                    returnDueDate = p.returnDueDate,
+                                                    returnTitle = p.returnTitle,
+                                                    returnInstructions = p.returnInstructions
+                                                )
+                                            },
+                                            onUpdateAudit = viewModel::updateAudit,
+                                            onDeleteAudit = viewModel::deleteAudit,
+                                            onSaveAuditee = viewModel::saveAuditee,
+                                            onDeleteAuditee = viewModel::deleteAuditee,
+                                            onSaveTemplate = viewModel::saveAuditTemplate,
+                                            onDeleteTemplate = viewModel::deleteAuditTemplate,
                                             onBack = { activeSubModule = null }
                                         )
                                     }
@@ -1077,9 +1327,16 @@ fun AuditManagerApp(
                                     activeSubModule == "committees" -> {
                                         CommitteesScreen(
                                             committees = committees,
-                                            canManageCommittees = viewModel.canPerform("committee.manage"),
-                                            onRecordProceedings = viewModel::recordCommitteeProceedings,
-                                            onCreateCommittee = viewModel::createCommittee,
+                                            departments = departments,
+                                            canManageCommittees = user.role in listOf("admin", "director", "cao"),
+                                            onCreateCommittee = { name, kind, deptName, chair, sec, cadence, orderRef, quorum, memCount, policyRef, recusal, voting, membersList ->
+                                                viewModel.createCommittee(
+                                                    name, kind, deptName, chair, sec, cadence,
+                                                    orderRef, quorum, memCount, policyRef, recusal, voting, membersList
+                                                )
+                                            },
+                                            onUpdateCommittee = viewModel::updateCommittee,
+                                            onDeleteCommittee = viewModel::deleteCommittee,
                                             onBack = { activeSubModule = null }
                                         )
                                     }
@@ -1087,8 +1344,16 @@ fun AuditManagerApp(
                                     activeSubModule == "returns" -> {
                                         ReturnsScreen(
                                             returns = periodicReturns,
+                                            departments = departments,
+                                            audits = audits,
                                             canApproveReturns = viewModel.canPerform("return.approve"),
+                                            canAssignReturns = user.role in listOf("admin", "director", "cao", "senior"),
+                                            onAssignReturn = viewModel::assignPeriodicReturn,
                                             onAdvanceReturn = viewModel::advancePeriodicReturn,
+                                            onOpenAudit = { id ->
+                                                activeSubModule = null
+                                                activeAuditId = id
+                                            },
                                             onBack = { activeSubModule = null }
                                         )
                                     }
@@ -1191,7 +1456,9 @@ fun AuditManagerApp(
                                             users = users,
                                             canCreateAudit = viewModel.canPerform("audit.create"),
                                             onOpenAudit = { id -> activeAuditId = id },
-                                            onCreateAudit = viewModel::createAudit
+                                            onCreateAudit = { title, type, dept, priority, lead, budget ->
+                                                viewModel.createAudit(title, type, dept, priority, lead, budget)
+                                            }
                                         )
 
                                         2 -> FindingsComplianceScreen(
@@ -1208,16 +1475,23 @@ fun AuditManagerApp(
                                             rules = rules,
                                             reports = reports,
                                             audits = audits,
+                                            findings = findings,
                                             departments = departments,
+                                            currentUser = user,
                                             isOffline = isOffline,
                                             downloadingDocIds = downloadingDocIds,
-                                            canApproveReports = viewModel.canPerform("report.approve"),
                                             onOpenDocument = viewModel::openDocument,
                                             onDownloadDocument = viewModel::downloadSingleDocument,
                                             onRemoveOfflineDocument = viewModel::removeOfflineDocument,
                                             onAddDocument = viewModel::addDocument,
-                                            onAdvanceReport = viewModel::advanceReportStatus,
-                                            onGenerateReport = viewModel::generateReport,
+                                            onAdvanceReport = { rep, targetSt, remarks ->
+                                                viewModel.advanceReportStatus(rep, targetSt, remarks)
+                                            },
+                                            onReviseReport = viewModel::reviseReportDraft,
+                                            onDeleteReport = viewModel::deleteReport,
+                                            onGenerateReport = { a, tpl, summary, customTitle, unitName, official ->
+                                                viewModel.generateReport(a, tpl, summary, customTitle, unitName, official)
+                                            },
                                             onOpenOfflineSettings = { selectedTab = 4 }
                                         )
 
@@ -1277,7 +1551,10 @@ fun AuditManagerApp(
                 ) {
                     LoginScreen(
                         users = users,
-                        onSignIn = {},
+                        onSignIn = { uid ->
+                            viewModel.signIn(uid)
+                            demoState = demoState.copy(loginRolePreviewKey = null, highlightTarget = null)
+                        },
                         demoSelectedRoleKey = demoState.loginRolePreviewKey
                     )
                 }

@@ -42,6 +42,9 @@ interface AuditDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertAudit(audit: AuditEntity)
 
+    @Query("DELETE FROM audits WHERE id = :auditId")
+    suspend fun deleteAuditById(auditId: String)
+
     @Query("UPDATE audits SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
     suspend fun markAllAuditsSynced()
 
@@ -168,6 +171,9 @@ interface AuditDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertReport(report: ReportEntity)
 
+    @Query("DELETE FROM reports WHERE id = :reportId")
+    suspend fun deleteReportById(reportId: String)
+
     @Query("UPDATE reports SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
     suspend fun markAllReportsSynced()
 
@@ -259,6 +265,9 @@ interface AuditDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCommittee(item: CommitteeEntity)
 
+    @Query("DELETE FROM committees WHERE id = :committeeId")
+    suspend fun deleteCommitteeById(committeeId: String)
+
     @Query("UPDATE committees SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
     suspend fun markAllCommitteesSynced()
 
@@ -281,6 +290,9 @@ interface AuditDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNotifications(items: List<NotificationEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNotification(item: NotificationEntity)
 
     @Query("UPDATE notifications SET isRead = 1 WHERE id = :id")
     suspend fun markNotificationRead(id: String)
@@ -308,6 +320,76 @@ interface AuditDao {
     @Query("UPDATE role_permissions SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
     suspend fun markAllRolePermissionsSynced()
 
+    // Auditees (Simplified Audit Universe)
+    @Query("SELECT * FROM auditees ORDER BY riskScore DESC, name ASC")
+    fun observeAuditees(): Flow<List<AuditeeEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAuditees(items: List<AuditeeEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAuditee(item: AuditeeEntity)
+
+    @Query("DELETE FROM auditees WHERE id = :id")
+    suspend fun deleteAuditeeById(id: String)
+
+    @Query("UPDATE auditees SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
+    suspend fun markAllAuditeesSynced()
+
+    // Audit Templates
+    @Query("SELECT * FROM audit_templates ORDER BY name ASC")
+    fun observeAuditTemplates(): Flow<List<AuditTemplateEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAuditTemplates(items: List<AuditTemplateEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAuditTemplate(item: AuditTemplateEntity)
+
+    @Query("DELETE FROM audit_templates WHERE id = :id")
+    suspend fun deleteAuditTemplateById(id: String)
+
+    @Query("UPDATE audit_templates SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
+    suspend fun markAllAuditTemplatesSynced()
+
+    // Audit Intimation Notice Events
+    @Query("SELECT * FROM audit_notice_events ORDER BY id DESC")
+    fun observeAllNoticeEvents(): Flow<List<AuditNoticeEventEntity>>
+
+    @Query("SELECT * FROM audit_notice_events WHERE auditId = :auditId ORDER BY id DESC")
+    fun observeNoticeEventsForAudit(auditId: String): Flow<List<AuditNoticeEventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoticeEvents(items: List<AuditNoticeEventEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoticeEvent(item: AuditNoticeEventEntity)
+
+    @Query("UPDATE audit_notice_events SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
+    suspend fun markAllNoticeEventsSynced()
+
+    // Audit Notice Department Read Receipts
+    @Query("SELECT * FROM audit_notice_receipts ORDER BY userName ASC")
+    fun observeAllNoticeReceipts(): Flow<List<AuditNoticeReceiptEntity>>
+
+    @Query("SELECT * FROM audit_notice_receipts WHERE auditId = :auditId ORDER BY userName ASC")
+    fun observeNoticeReceiptsForAudit(auditId: String): Flow<List<AuditNoticeReceiptEntity>>
+
+    @Query("SELECT * FROM audit_notice_receipts WHERE auditId = :auditId")
+    suspend fun getNoticeReceiptsForAudit(auditId: String): List<AuditNoticeReceiptEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertNoticeReceipts(items: List<AuditNoticeReceiptEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertNoticeReceipt(item: AuditNoticeReceiptEntity)
+
+    @Query("UPDATE audit_notice_receipts SET syncState = 'SYNCED' WHERE syncState = 'PENDING'")
+    suspend fun markAllNoticeReceiptsSynced()
+
+    @Query("SELECT * FROM users")
+    suspend fun getAllUsers(): List<UserEntity>
+
     // Full reset helper
     @Query("DELETE FROM users") suspend fun clearUsers()
     @Query("DELETE FROM departments") suspend fun clearDepartments()
@@ -332,4 +414,8 @@ interface AuditDao {
     @Query("DELETE FROM notifications") suspend fun clearNotifications()
     @Query("DELETE FROM login_events") suspend fun clearLoginEvents()
     @Query("DELETE FROM role_permissions") suspend fun clearRolePermissions()
+    @Query("DELETE FROM auditees") suspend fun clearAuditees()
+    @Query("DELETE FROM audit_templates") suspend fun clearAuditTemplates()
+    @Query("DELETE FROM audit_notice_events") suspend fun clearNoticeEvents()
+    @Query("DELETE FROM audit_notice_receipts") suspend fun clearNoticeReceipts()
 }

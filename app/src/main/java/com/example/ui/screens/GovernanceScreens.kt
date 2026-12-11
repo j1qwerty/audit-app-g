@@ -1,10 +1,14 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,22 +21,34 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Gavel
-import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +59,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -62,7 +79,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AuditEntity
 import com.example.data.CommitteeEntity
+import com.example.data.DepartmentEntity
 import com.example.data.PeriodicReturnEntity
 import com.example.data.RolePermissionEntity
 import com.example.data.UserEntity
@@ -73,68 +92,81 @@ import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ExpandableSearchFilterSortBar
 import com.example.ui.components.FilterGroupSpec
 import com.example.ui.components.FormatUtils
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.PlayCircle
-import androidx.compose.material.icons.rounded.PlaylistPlay
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
+import com.example.ui.components.PastelStatCard
+import com.example.ui.components.PastelTone
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.UserAvatar
 import com.example.ui.components.auditFilterChipColors
+import com.example.ui.components.auditSearchFieldColors
+import com.example.ui.components.demoHighlight
 import com.example.ui.components.isDarkSurface
+import com.example.ui.components.parseDepartmentUnits
 import com.example.ui.demo.WorkflowDemoCatalog
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoMetricStyle
 
 // =========================================================================
-// 1. AUDIT COMMITTEES & PROCEEDINGS SCREEN (3 Top Tabs: Committees | Meetings | Proceedings)
+// 1. AUDIT COMMITTEES CONSTITUTION REGISTRY (Simplified — No Meetings / Minutes)
 // =========================================================================
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CommitteesScreen(
     committees: List<CommitteeEntity>,
+    departments: List<DepartmentEntity> = emptyList(),
     canManageCommittees: Boolean,
-    onRecordProceedings: (CommitteeEntity, String, String) -> Unit,
-    onCreateCommittee: (String, String, String, String, String, String) -> Unit,
+    onCreateCommittee: (
+        name: String,
+        kind: String,
+        departmentName: String,
+        chairName: String,
+        secretaryName: String,
+        cadence: String,
+        orderRef: String,
+        quorum: Int,
+        memberCount: Int,
+        policyRef: String,
+        recusalPolicy: String,
+        votingPolicy: String,
+        membersList: String
+    ) -> Unit,
+    onUpdateCommittee: (CommitteeEntity) -> Unit,
+    onDeleteCommittee: (CommitteeEntity) -> Unit,
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
 
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var kindFilter by rememberSaveable { mutableStateOf("All") }
-    var phaseFilter by rememberSaveable { mutableStateOf("All") }
     var sortBy by rememberSaveable { mutableStateOf("Name (A-Z)") }
 
-    var selectedCommittee by remember { mutableStateOf<CommitteeEntity?>(null) }
-    var showCreateSheet by remember { mutableStateOf(false) }
+    var viewingCommittee by remember { mutableStateOf<CommitteeEntity?>(null) }
+    var editingCommittee by remember { mutableStateOf<CommitteeEntity?>(null) }
+    var showEditorSheet by remember { mutableStateOf(false) }
+    var deletingCommittee by remember { mutableStateOf<CommitteeEntity?>(null) }
 
-    val topTabs = remember(committees.size) {
-        listOf(
-            ModuleTabSpec("committees", "Committees", committees.size),
-            ModuleTabSpec("meetings", "Meetings", committees.size),
-            ModuleTabSpec("proceedings", "Proceedings", committees.count { it.latestMinutes.isNotBlank() })
-        )
-    }
+    val ordinaryCount = remember(committees) { committees.count { it.kind == "Ordinary" } }
+    val seriousCount = remember(committees) { committees.count { it.kind == "Serious Irregularities" } }
+    val oversightCount = remember(committees) { committees.count { it.kind == "State Oversight" } }
 
-    val filtered = remember(committees, searchQuery, kindFilter, phaseFilter, sortBy) {
+    val filtered = remember(committees, searchQuery, kindFilter, sortBy) {
         val list = committees.filter { c ->
             val matchesQ = searchQuery.isBlank() ||
                 c.name.contains(searchQuery, true) ||
                 c.departmentName.contains(searchQuery, true) ||
                 c.chairName.contains(searchQuery, true) ||
                 c.orderRef.contains(searchQuery, true) ||
-                c.latestMinutes.contains(searchQuery, true)
+                c.policyRef.contains(searchQuery, true)
             val matchesKind = kindFilter == "All" || c.kind == kindFilter
-            val matchesPhase = phaseFilter == "All" || c.meetingPhase == phaseFilter
-            matchesQ && matchesKind && matchesPhase
+            matchesQ && matchesKind
         }
         when (sortBy) {
             "Members (High-Low)" -> list.sortedByDescending { it.memberCount }
-            "Meeting Phase" -> list.sortedBy { it.meetingPhase }
+            "Quorum (High-Low)" -> list.sortedByDescending { it.quorum }
             else -> list.sortedBy { it.name }
         }
     }
@@ -143,82 +175,135 @@ fun CommitteesScreen(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             Surface(color = MaterialTheme.colorScheme.surface, shadowElevation = 4.dp, tonalElevation = 0.dp) {
-                Column {
-                    TopAppBar(
-                        title = {
-                            Column {
-                                Text("Audit Committees", style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    "${committees.size} constituted committees · Quorum & proceedings",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        },
-                        navigationIcon = {
-                            IconButton(onClick = onBack, modifier = Modifier.testTag("committees_back_btn")) {
-                                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
-                            }
-                        },
-                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
-                    )
-                    ModuleTopTabs(tabs = topTabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
-                }
+                TopAppBar(
+                    title = {
+                        Column {
+                            Text("Audit Committees", style = MaterialTheme.typography.titleLarge)
+                            Text(
+                                "${committees.size} constituted committees · Governance & quorum registry",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack, modifier = Modifier.testTag("committees_back_btn")) {
+                            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back")
+                        }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+                )
             }
         },
         floatingActionButton = {
-            if (canManageCommittees && selectedTab == 0) {
+            if (canManageCommittees) {
                 FloatingActionButton(
-                    onClick = { showCreateSheet = true },
+                    onClick = {
+                        editingCommittee = null
+                        showEditorSheet = true
+                    },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
-                    modifier = Modifier.testTag("committees_create_fab")
+                    modifier = Modifier
+                        .demoHighlight("committees_create_fab", RoundedCornerShape(16.dp))
+                        .testTag("committees_create_fab")
                 ) {
                     Icon(Icons.Rounded.Add, contentDescription = "Constitute Committee")
                 }
             }
         }
     ) { innerPadding ->
-        SwipeableTabContent(
-            tabCount = topTabs.size,
-            selectedIndex = selectedTab,
-            onSelectIndex = { selectedTab = it },
-            screenKey = "committees",
-            modifier = Modifier.padding(innerPadding)
-        ) { pageIndex ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 84.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // 4 Pastel KPI Cards (2 rows x 2 cols, non-scrolling)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PastelStatCard(
+                            label = "Total Committees",
+                            value = "${committees.size}",
+                            icon = Icons.Rounded.Gavel,
+                            tone = PastelTone.Lavender,
+                            selected = kindFilter == "All",
+                            onClick = { kindFilter = "All" },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PastelStatCard(
+                            label = "Ordinary II(A)",
+                            value = "$ordinaryCount",
+                            icon = Icons.Rounded.AccountBalance,
+                            tone = PastelTone.Sky,
+                            selected = kindFilter == "Ordinary",
+                            onClick = { kindFilter = "Ordinary" },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PastelStatCard(
+                            label = "Serious II(B)",
+                            value = "$seriousCount",
+                            icon = Icons.Rounded.Shield,
+                            tone = PastelTone.Rose,
+                            selected = kindFilter == "Serious Irregularities",
+                            onClick = { kindFilter = "Serious Irregularities" },
+                            modifier = Modifier.weight(1f)
+                        )
+                        PastelStatCard(
+                            label = "State Oversight",
+                            value = "$oversightCount",
+                            icon = Icons.Rounded.Verified,
+                            tone = PastelTone.Mint,
+                            selected = kindFilter == "State Oversight",
+                            onClick = { kindFilter = "State Oversight" },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            if (!canManageCommittees) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Read-only constitution directory · Only Admin, Director, and CAO can create, edit, or delete committees.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+            }
+
             item {
                 ExpandableSearchFilterSortBar(
-                    summaryText = "${filtered.size} of ${committees.size} committees",
+                    summaryText = "${filtered.size} of ${committees.size} committee constitutions",
                     searchQuery = searchQuery,
                     onSearchChange = { searchQuery = it },
-                    searchPlaceholder = "Search committee, chair, order ref, minutes…",
+                    searchPlaceholder = "Search committee, chair, order ref, policy…",
                     filterGroups = listOf(
                         FilterGroupSpec(
                             label = "Committee Kind",
                             options = listOf("All", "Ordinary", "Serious Irregularities", "State Oversight"),
                             selected = kindFilter,
                             onSelect = { kindFilter = it }
-                        ),
-                        FilterGroupSpec(
-                            label = "Meeting Phase",
-                            options = listOf("All", "Scheduled", "Agenda Circulated", "Minutes Confirmed"),
-                            selected = phaseFilter,
-                            onSelect = { phaseFilter = it }
                         )
                     ),
-                    sortOptions = listOf("Name (A-Z)", "Members (High-Low)", "Meeting Phase"),
+                    sortOptions = listOf("Name (A-Z)", "Members (High-Low)", "Quorum (High-Low)"),
                     selectedSort = sortBy,
                     defaultSort = "Name (A-Z)",
                     onSortSelect = { sortBy = it },
                     onResetAll = {
                         searchQuery = ""
                         kindFilter = "All"
-                        phaseFilter = "All"
                         sortBy = "Name (A-Z)"
                     },
                     testTagPrefix = "committees"
@@ -227,191 +312,341 @@ fun CommitteesScreen(
 
             if (filtered.isEmpty()) {
                 item {
-                    EmptyStateCard(icon = Icons.Rounded.Gavel, title = "No matching committees", subtitle = "Reset filters to view all constituted committees.")
+                    EmptyStateCard(
+                        icon = Icons.Rounded.Gavel,
+                        title = "No matching committees",
+                        subtitle = "Reset filters or constitute a new audit committee."
+                    )
                 }
             } else {
-                when (pageIndex) {
-                    // TAB 0: COMMITTEES DIRECTORY
-                    0 -> items(filtered, key = { "c_${it.id}" }) { com ->
-                        AuditCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            elevation = 6.dp,
-                            onClick = { selectedCommittee = com }
+                items(filtered, key = { "c_${it.id}" }) { com ->
+                    AuditCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("committee_card_${com.id}"),
+                        shape = RoundedCornerShape(18.dp),
+                        elevation = 6.dp,
+                        onClick = { viewingCommittee = com }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(15.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        StatusBadge(com.kind)
-                                        StatusBadge(com.meetingPhase, showDot = true)
-                                        if (com.syncState == "PENDING") StatusBadge("Queued")
-                                    }
-                                    if (com.policyReady) {
-                                        Icon(Icons.Rounded.Verified, contentDescription = "Quorum policy ready", tint = AuditStatusColors.Success, modifier = Modifier.size(18.dp))
-                                    }
-                                }
-                                Text(com.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("${com.departmentName} · ${com.orderRef} · ${com.cadence}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Chair: ${com.chairName}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
-                                    CodePill("Quorum ${com.quorum}/${com.memberCount}")
-                                }
-                            }
-                        }
-                    }
-
-                    // TAB 1: MEETINGS SCHEDULE
-                    1 -> items(filtered, key = { "m_${it.id}" }) { com ->
-                        AuditCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = 6.dp,
-                            onClick = { selectedCommittee = com }
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.Event, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
-                                        Text(com.nextMeetingDate, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                                    }
-                                    StatusBadge(com.meetingPhase, showDot = true)
-                                }
-                                Text(com.name, style = MaterialTheme.typography.titleMedium)
-                                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Rounded.LocationOn, contentDescription = null, modifier = Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(com.nextMeetingVenue, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                Text("Secretary: ${com.secretaryName} · Quorum required: ${com.quorum} of ${com.memberCount}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                    }
-
-                    // TAB 2: PROCEEDINGS & MINUTES REGISTER
-                    else -> items(filtered, key = { "p_${it.id}" }) { com ->
-                        AuditCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            elevation = 6.dp,
-                            onClick = { selectedCommittee = com }
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    StatusBadge(com.kind)
                                     CodePill(com.orderRef)
-                                    StatusBadge(com.meetingPhase)
+                                    if (com.syncState == "PENDING") StatusBadge("Queued")
                                 }
-                                Text(com.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Text("Recorded Minutes & Resolutions", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                                        Text(com.latestMinutes, style = MaterialTheme.typography.bodySmall)
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    IconButton(
+                                        onClick = { viewingCommittee = com },
+                                        modifier = Modifier.size(34.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Visibility,
+                                            contentDescription = "View constitution",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                    if (canManageCommittees) {
+                                        IconButton(
+                                            onClick = {
+                                                editingCommittee = com
+                                                showEditorSheet = true
+                                            },
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .testTag("edit_committee_${com.id}")
+                                                .demoHighlight("edit_committee_btn", RoundedCornerShape(8.dp))
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Edit,
+                                                contentDescription = "Edit committee",
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { deletingCommittee = com },
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .testTag("delete_committee_${com.id}")
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Delete committee",
+                                                tint = AuditStatusColors.Danger,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
                                     }
                                 }
-                                Text("Tap card to update stage, conflict disclosures, or minutes.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Text(com.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text(
+                                "${com.departmentName} · Cadence: ${com.cadence} · Valid ${com.startDate} – ${com.endDate}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    "Chair: ${com.chairName} · Sec: ${com.secretaryName}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                CodePill("Quorum ${com.quorum}/${com.memberCount}")
                             }
                         }
                     }
                 }
             }
         }
-        }
     }
 
-    selectedCommittee?.let { com ->
+    // View Committee Constitution Sheet
+    viewingCommittee?.let { com ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var phase by remember { mutableStateOf(com.meetingPhase) }
-        var minutes by remember { mutableStateOf(com.latestMinutes) }
-
-        ModalBottomSheet(onDismissRequest = { selectedCommittee = null }, sheetState = sheetState) {
+        ModalBottomSheet(onDismissRequest = { viewingCommittee = null }, sheetState = sheetState) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(com.name, style = MaterialTheme.typography.headlineSmall)
-                Text("Constitution Order: ${com.orderRef} · Quorum ${com.quorum} of ${com.memberCount}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("Meeting Stage", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(listOf("Scheduled", "Agenda Circulated", "Minutes Confirmed")) { st ->
-                        FilterChip(selected = phase == st, onClick = { phase = st }, label = { Text(st) })
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    StatusBadge(com.kind)
+                    CodePill(com.orderRef)
+                }
+                Text(com.name, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                Text(com.departmentName, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))
+                CommitteeDetailLine("Policy Reference", com.policyRef)
+                CommitteeDetailLine("Cadence", com.cadence)
+                CommitteeDetailLine("Quorum / Seats", "${com.quorum} of ${com.memberCount} members")
+                CommitteeDetailLine("Validity Period", "${com.startDate} to ${com.endDate}")
+                CommitteeDetailLine("Chairperson", com.chairName)
+                CommitteeDetailLine("Member Secretary", com.secretaryName)
+                if (com.membersList.isNotBlank()) {
+                    CommitteeDetailLine("Constituted Seats", com.membersList)
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Recusal Policy", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(com.recusalPolicy, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Voting Policy", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text(com.votingPolicy, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                OutlinedTextField(
-                    value = minutes,
-                    onValueChange = { minutes = it },
-                    label = { Text("Proceedings / Resolutions / Conflict Disclosures") },
-                    minLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Button(
-                    onClick = {
-                        onRecordProceedings(com, phase, minutes)
-                        selectedCommittee = null
-                    },
-                    enabled = canManageCommittees,
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Text(if (canManageCommittees) "Record Proceedings & Sync" else "Read-Only Role")
+                if (canManageCommittees) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(
+                            onClick = {
+                                viewingCommittee = null
+                                deletingCommittee = com
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Delete") }
+                        Button(
+                            onClick = {
+                                viewingCommittee = null
+                                editingCommittee = com
+                                showEditorSheet = true
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp)
+                        ) { Text("Edit Constitution") }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = { viewingCommittee = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Close") }
                 }
             }
         }
     }
 
-    if (showCreateSheet) {
+    // Create / Edit Committee Constitution Sheet
+    if (showEditorSheet) {
+        val existing = editingCommittee
+        val isNew = existing == null
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var name by remember { mutableStateOf("") }
-        var kind by remember { mutableStateOf("Ordinary") }
-        var dept by remember { mutableStateOf("Health & Family Welfare") }
-        var chair by remember { mutableStateOf("Director (Department)") }
-        var sec by remember { mutableStateOf("Department Coordinator") }
+        var name by remember { mutableStateOf(existing?.name ?: "") }
+        var kind by remember { mutableStateOf(existing?.kind ?: "Ordinary") }
+        var dept by remember { mutableStateOf(existing?.departmentName ?: departments.firstOrNull()?.name ?: "Health & Family Welfare") }
+        var orderRef by remember { mutableStateOf(existing?.orderRef ?: "GO-114/IAC/2026") }
+        var policyRef by remember { mutableStateOf(existing?.policyRef ?: "GO-114/IA-Constitution/2025") }
+        var cadence by remember { mutableStateOf(existing?.cadence ?: "Quarterly") }
+        var chair by remember { mutableStateOf(existing?.chairName ?: "Director (Department)") }
+        var sec by remember { mutableStateOf(existing?.secretaryName ?: "Chief Audit Officer") }
+        var quorumStr by remember { mutableStateOf((existing?.quorum ?: 4).toString()) }
+        var membersStr by remember { mutableStateOf((existing?.memberCount ?: 6).toString()) }
+        var membersList by remember { mutableStateOf(existing?.membersList ?: "Director, CAO, Finance Nominee, Senior Auditor, Department Liaison") }
+        var recusalPolicy by remember { mutableStateOf(existing?.recusalPolicy ?: "Members with prior executive charge recuse from affected paras.") }
+        var votingPolicy by remember { mutableStateOf(existing?.votingPolicy ?: "Consensus; Chair holds casting vote on tied dispositions.") }
 
-        ModalBottomSheet(onDismissRequest = { showCreateSheet = false }, sheetState = sheetState) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                showEditorSheet = false
+                editingCommittee = null
+            },
+            sheetState = sheetState
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = 20.dp)
                     .padding(bottom = 28.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Constitute Audit Committee", style = MaterialTheme.typography.headlineSmall)
-                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Committee Title") }, modifier = Modifier.fillMaxWidth())
+                Text(
+                    if (isNew) "Constitute Audit Committee" else "Edit Committee Constitution",
+                    style = MaterialTheme.typography.headlineSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Committee Title") }, modifier = Modifier.fillMaxWidth(), colors = auditSearchFieldColors())
+                Text("Committee Kind", style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("Ordinary", "Serious Irregularities", "State Oversight")) { k ->
-                        FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) })
+                        FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) }, colors = auditFilterChipColors())
                     }
                 }
-                OutlinedTextField(value = dept, onValueChange = { dept = it }, label = { Text("Department / Scope") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = chair, onValueChange = { chair = it }, label = { Text("Chairperson") }, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = sec, onValueChange = { sec = it }, label = { Text("Member Secretary") }, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = dept, onValueChange = { dept = it }, label = { Text("Department / Scope") }, modifier = Modifier.fillMaxWidth(), colors = auditSearchFieldColors())
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = orderRef, onValueChange = { orderRef = it }, label = { Text("Governing Order") }, modifier = Modifier.weight(1f), singleLine = true, colors = auditSearchFieldColors())
+                    OutlinedTextField(value = cadence, onValueChange = { cadence = it }, label = { Text("Cadence") }, modifier = Modifier.weight(1f), singleLine = true, colors = auditSearchFieldColors())
+                }
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = quorumStr, onValueChange = { quorumStr = it }, label = { Text("Quorum") }, modifier = Modifier.weight(1f), singleLine = true, colors = auditSearchFieldColors())
+                    OutlinedTextField(value = membersStr, onValueChange = { membersStr = it }, label = { Text("Total Seats") }, modifier = Modifier.weight(1f), singleLine = true, colors = auditSearchFieldColors())
+                }
+                OutlinedTextField(value = chair, onValueChange = { chair = it }, label = { Text("Chairperson") }, modifier = Modifier.fillMaxWidth(), colors = auditSearchFieldColors())
+                OutlinedTextField(value = sec, onValueChange = { sec = it }, label = { Text("Member Secretary") }, modifier = Modifier.fillMaxWidth(), colors = auditSearchFieldColors())
+                OutlinedTextField(value = policyRef, onValueChange = { policyRef = it }, label = { Text("Policy Reference") }, modifier = Modifier.fillMaxWidth(), colors = auditSearchFieldColors())
+                OutlinedTextField(value = membersList, onValueChange = { membersList = it }, label = { Text("Member Seats") }, modifier = Modifier.fillMaxWidth(), minLines = 2, colors = auditSearchFieldColors())
+                OutlinedTextField(value = recusalPolicy, onValueChange = { recusalPolicy = it }, label = { Text("Recusal Policy") }, modifier = Modifier.fillMaxWidth(), minLines = 2, colors = auditSearchFieldColors())
+                OutlinedTextField(value = votingPolicy, onValueChange = { votingPolicy = it }, label = { Text("Voting Policy") }, modifier = Modifier.fillMaxWidth(), minLines = 2, colors = auditSearchFieldColors())
                 Button(
                     onClick = {
-                        if (name.isNotBlank()) {
-                            onCreateCommittee(name, kind, dept, chair, sec, "Quarterly")
-                            showCreateSheet = false
+                        val q = quorumStr.toIntOrNull() ?: 4
+                        val m = membersStr.toIntOrNull() ?: 6
+                        if (isNew) {
+                            onCreateCommittee(
+                                name.trim(), kind, dept.trim(), chair.trim(), sec.trim(), cadence.trim(),
+                                orderRef.trim(), q, m, policyRef.trim(), recusalPolicy.trim(), votingPolicy.trim(), membersList.trim()
+                            )
+                        } else if (existing != null) {
+                            onUpdateCommittee(
+                                existing.copy(
+                                    name = name.trim(),
+                                    kind = kind,
+                                    departmentName = dept.trim(),
+                                    orderRef = orderRef.trim(),
+                                    cadence = cadence.trim(),
+                                    quorum = q,
+                                    memberCount = m,
+                                    chairName = chair.trim(),
+                                    secretaryName = sec.trim(),
+                                    policyRef = policyRef.trim(),
+                                    recusalPolicy = recusalPolicy.trim(),
+                                    votingPolicy = votingPolicy.trim(),
+                                    membersList = membersList.trim()
+                                )
+                            )
                         }
+                        showEditorSheet = false
+                        editingCommittee = null
                     },
+                    enabled = name.isNotBlank(),
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Save Committee")
+                    Text(if (isNew) "Save Committee Constitution" else "Update Constitution")
                 }
             }
         }
+    }
+
+    // Delete Committee Confirmation Dialog
+    deletingCommittee?.let { com ->
+        AlertDialog(
+            onDismissRequest = { deletingCommittee = null },
+            title = { Text("Delete Audit Committee?") },
+            text = { Text("Remove '${com.name}' (${com.orderRef}) from the Audit Committees registry?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteCommittee(com)
+                        deletingCommittee = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AuditStatusColors.Danger)
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deletingCommittee = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+private fun CommitteeDetailLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(12.dp))
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
     }
 }
 
 // =========================================================================
 // 2. PERIODIC RETURNS SCREEN (2 Top Tabs: Department Returns | Directorate & State)
+//    Upgraded with + Assign Return, Linked Audit pill, Frequency & Office/Unit filters
 // =========================================================================
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReturnsScreen(
     returns: List<PeriodicReturnEntity>,
+    departments: List<DepartmentEntity>,
+    audits: List<AuditEntity>,
     canApproveReturns: Boolean,
+    canAssignReturns: Boolean,
+    onAssignReturn: (
+        title: String,
+        department: DepartmentEntity,
+        unitName: String,
+        linkedAudit: AuditEntity?,
+        frequency: String,
+        dueDate: String,
+        instructions: String
+    ) -> Unit,
     onAdvanceReturn: (PeriodicReturnEntity, String, String) -> Unit,
+    onOpenAudit: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -420,17 +655,34 @@ fun ReturnsScreen(
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var statusFilter by rememberSaveable { mutableStateOf("All") }
+    var deptFilter by rememberSaveable { mutableStateOf("All") }
+    var unitFilter by rememberSaveable { mutableStateOf("All") }
     var sortBy by rememberSaveable { mutableStateOf("Outstanding Paras") }
     var activeReturn by remember { mutableStateOf<PeriodicReturnEntity?>(null) }
+    var showAssignSheet by remember { mutableStateOf(false) }
 
-    val filtered = remember(returns, searchQuery, statusFilter, sortBy) {
+    val deptOptions = remember(departments) { listOf("All") + departments.map { it.name }.distinct() }
+    val unitOptions = remember(departments, returns, deptFilter) {
+        val fromDepts = departments
+            .filter { deptFilter == "All" || it.name == deptFilter }
+            .flatMap { parseDepartmentUnits(it) }
+        val fromReturns = returns.map { it.unitName }.filter { it.isNotBlank() }
+        listOf("All") + (fromDepts + fromReturns).distinct().sorted()
+    }
+
+    val filtered = remember(returns, searchQuery, statusFilter, deptFilter, unitFilter, sortBy) {
         val list = returns.filter { ret ->
             val matchesSt = statusFilter == "All" || ret.status == statusFilter
+            val matchesDept = deptFilter == "All" || ret.departmentName == deptFilter
+            val matchesUnit = unitFilter == "All" || ret.unitName == unitFilter
             val matchesQ = searchQuery.isBlank() ||
                 ret.departmentName.contains(searchQuery, true) ||
+                ret.unitName.contains(searchQuery, true) ||
+                ret.title.contains(searchQuery, true) ||
+                (ret.auditCode?.contains(searchQuery, true) == true) ||
                 ret.periodLabel.contains(searchQuery, true) ||
                 ret.ownerName.contains(searchQuery, true)
-            matchesSt && matchesQ
+            matchesSt && matchesDept && matchesUnit && matchesQ
         }
         when (sortBy) {
             "Recovery Balance" -> list.sortedByDescending { it.recoveryBalanceLakh }
@@ -477,6 +729,20 @@ fun ReturnsScreen(
                     ModuleTopTabs(tabs = topTabs, selectedIndex = selectedTab, onSelect = { selectedTab = it })
                 }
             }
+        },
+        floatingActionButton = {
+            if (canAssignReturns && selectedTab == 0 && departments.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = { showAssignSheet = true },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier
+                        .demoHighlight("assign_return_fab", RoundedCornerShape(16.dp))
+                        .testTag("assign_return_fab")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Assign Periodic Return")
+                }
+            }
         }
     ) { innerPadding ->
         SwipeableTabContent(
@@ -486,143 +752,229 @@ fun ReturnsScreen(
             screenKey = "returns",
             modifier = Modifier.padding(innerPadding)
         ) { pageIndex ->
-        when (pageIndex) {
-            // TAB 0: DEPARTMENT RETURNS
-            0 -> {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        ExpandableSearchFilterSortBar(
-                            summaryText = "${filtered.size} of ${returns.size} returns",
-                            searchQuery = searchQuery,
-                            onSearchChange = { searchQuery = it },
-                            searchPlaceholder = "Search department, period, owner…",
-                            filterGroups = listOf(
-                                FilterGroupSpec(
-                                    label = "Status",
-                                    options = listOf("All", "Draft", "Submitted", "Returned", "Accepted"),
-                                    selected = statusFilter,
-                                    onSelect = { statusFilter = it }
-                                )
-                            ),
-                            sortOptions = listOf("Outstanding Paras", "Recovery Balance", "Department (A-Z)"),
-                            selectedSort = sortBy,
-                            defaultSort = "Outstanding Paras",
-                            onSortSelect = { sortBy = it },
-                            onResetAll = {
-                                searchQuery = ""
-                                statusFilter = "All"
-                                sortBy = "Outstanding Paras"
-                            },
-                            testTagPrefix = "returns_dept"
-                        )
-                    }
-                    items(filtered, key = { it.id }) { ret ->
-                        val disposalPct = if (ret.issuedParas == 0) 100 else ((ret.disposedParas * 100) / ret.issuedParas).coerceIn(0, 100)
-                        AuditCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            elevation = 6.dp,
-                            onClick = { activeReturn = ret }
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        CodePill(ret.periodLabel)
-                                        StatusBadge(ret.status, showDot = true)
-                                        if (ret.syncState == "PENDING") StatusBadge("Queued")
+            when (pageIndex) {
+                // TAB 0: DEPARTMENT RETURNS
+                0 -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 84.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            ExpandableSearchFilterSortBar(
+                                summaryText = "${filtered.size} of ${returns.size} returns",
+                                searchQuery = searchQuery,
+                                onSearchChange = { searchQuery = it },
+                                searchPlaceholder = "Search department, unit, audit code, title…",
+                                filterGroups = listOf(
+                                    FilterGroupSpec(
+                                        label = "Status",
+                                        options = listOf("All", "Draft", "Submitted", "Returned", "Accepted"),
+                                        selected = statusFilter,
+                                        onSelect = { statusFilter = it }
+                                    ),
+                                    FilterGroupSpec(
+                                        label = "Department",
+                                        options = deptOptions,
+                                        selected = deptFilter,
+                                        onSelect = {
+                                            deptFilter = it
+                                            unitFilter = "All"
+                                        }
+                                    ),
+                                    FilterGroupSpec(
+                                        label = "Office / Unit",
+                                        options = unitOptions,
+                                        selected = unitFilter,
+                                        onSelect = { unitFilter = it }
+                                    )
+                                ),
+                                sortOptions = listOf("Outstanding Paras", "Recovery Balance", "Department (A-Z)"),
+                                selectedSort = sortBy,
+                                defaultSort = "Outstanding Paras",
+                                onSortSelect = { sortBy = it },
+                                onResetAll = {
+                                    searchQuery = ""
+                                    statusFilter = "All"
+                                    deptFilter = "All"
+                                    unitFilter = "All"
+                                    sortBy = "Outstanding Paras"
+                                },
+                                testTagPrefix = "returns_dept"
+                            )
+                        }
+                        items(filtered, key = { it.id }) { ret ->
+                            val disposalPct = if (ret.issuedParas == 0) 100 else ((ret.disposedParas * 100) / ret.issuedParas).coerceIn(0, 100)
+                            AuditCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("return_card_${ret.id}"),
+                                shape = RoundedCornerShape(18.dp),
+                                elevation = 6.dp,
+                                onClick = { activeReturn = ret }
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        FlowRow(
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            CodePill(ret.periodLabel)
+                                            StatusBadge(ret.status, showDot = true)
+                                            Surface(
+                                                shape = RoundedCornerShape(999.dp),
+                                                color = MaterialTheme.colorScheme.surfaceVariant
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Icon(Icons.Rounded.Repeat, contentDescription = null, modifier = Modifier.size(11.dp), tint = MaterialTheme.colorScheme.primary)
+                                                    Text(ret.frequency, style = MaterialTheme.typography.labelSmall)
+                                                }
+                                            }
+                                            if (ret.syncState == "PENDING") StatusBadge("Queued")
+                                        }
+                                        Text(
+                                            text = FormatUtils.formatAmountLakh(ret.recoveryBalanceLakh),
+                                            style = MonoCodeStyle,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (dark) AuditStatusColors.WarningOnDark else AuditStatusColors.WarningDark
+                                        )
+                                    }
+
+                                    if (ret.title.isNotBlank()) {
+                                        Text(ret.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                     }
                                     Text(
-                                        text = FormatUtils.formatAmountLakh(ret.recoveryBalanceLakh),
-                                        style = MonoCodeStyle,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (dark) AuditStatusColors.WarningOnDark else AuditStatusColors.WarningDark
+                                        buildString {
+                                            append(ret.departmentName)
+                                            if (ret.unitName.isNotBlank()) append(" · ${ret.unitName}")
+                                        },
+                                        style = if (ret.title.isBlank()) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodySmall,
+                                        fontWeight = if (ret.title.isBlank()) FontWeight.Bold else FontWeight.SemiBold,
+                                        color = if (ret.title.isBlank()) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary
                                     )
+
+                                    // Linked Audit Code pill (tappable to jump directly to Audit Detail)
+                                    if (!ret.auditId.isNullOrBlank() && !ret.auditCode.isNullOrBlank()) {
+                                        Surface(
+                                            onClick = { onOpenAudit(ret.auditId) },
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                                            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Text(
+                                                    "Linked Audit: ${ret.auditCode}",
+                                                    style = MonoCodeStyle,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                                )
+                                                Icon(
+                                                    Icons.Rounded.OpenInNew,
+                                                    contentDescription = "Open linked audit",
+                                                    tint = MaterialTheme.colorScheme.primary,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Text(
+                                        "Owner: ${ret.ownerName} · Due: ${ret.dueDate} · FY ${ret.fiscalYear}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        ReturnStatCell("Issued", "${ret.issuedParas}", MaterialTheme.colorScheme.onSurface)
+                                        ReturnStatCell("Disposed", "${ret.disposedParas}", AuditStatusColors.Success)
+                                        ReturnStatCell("Outstanding", "${ret.outstandingParas}", AuditStatusColors.Danger)
+                                        ReturnStatCell("Disposal %", "$disposalPct%", MaterialTheme.colorScheme.primary)
+                                    }
+                                    AuditProgressBar(progressPercent = disposalPct, color = AuditStatusColors.Success)
+                                    Text(ret.narrative, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
-                                Text(ret.departmentName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                Text("Owner: ${ret.ownerName} · Due: ${ret.dueDate} · FY ${ret.fiscalYear}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    ReturnStatCell("Issued", "${ret.issuedParas}", MaterialTheme.colorScheme.onSurface)
-                                    ReturnStatCell("Disposed", "${ret.disposedParas}", AuditStatusColors.Success)
-                                    ReturnStatCell("Outstanding", "${ret.outstandingParas}", AuditStatusColors.Danger)
-                                    ReturnStatCell("Disposal %", "$disposalPct%", MaterialTheme.colorScheme.primary)
-                                }
-                                AuditProgressBar(progressPercent = disposalPct, color = AuditStatusColors.Success)
-                                Text(ret.narrative, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
                 }
-            }
 
-            // TAB 1: DIRECTORATE & STATE CONSOLIDATION (ReturnConsolidation.jsx)
-            else -> {
-                val stateDisposalPct = if (totalIssued == 0) 100 else (totalDisposed * 100 / totalIssued)
-                val byPeriod = remember(returns) { returns.groupBy { it.periodLabel } }
-                val acceptedCount = remember(returns) { returns.count { it.status == "Accepted" } }
+                // TAB 1: DIRECTORATE & STATE CONSOLIDATION
+                else -> {
+                    val stateDisposalPct = if (totalIssued == 0) 100 else (totalDisposed * 100 / totalIssued)
+                    val byPeriod = remember(returns) { returns.groupBy { it.periodLabel } }
+                    val acceptedCount = remember(returns) { returns.count { it.status == "Accepted" } }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize().padding(innerPadding),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        AuditCard(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            elevation = 6.dp,
-                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                        Text("State-Level Consolidated Position", style = MaterialTheme.typography.titleMedium)
-                                    }
-                                    CodePill("$acceptedCount/${returns.size} accepted")
-                                }
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                    ReturnStatCell("Issued", "$totalIssued", MaterialTheme.colorScheme.onSurface)
-                                    ReturnStatCell("Disposed", "$totalDisposed", AuditStatusColors.Success)
-                                    ReturnStatCell("Outstanding", "$totalOutstanding", AuditStatusColors.Danger)
-                                    ReturnStatCell("Disposal %", "$stateDisposalPct%", MaterialTheme.colorScheme.primary)
-                                }
-                                AuditProgressBar(progressPercent = stateDisposalPct, color = MaterialTheme.colorScheme.primary)
-                                Text("Consolidated Recovery Balance: ${FormatUtils.formatAmountLakh(totalRecoveryLakh)}", style = MonoCodeStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                    }
-                    byPeriod.forEach { (period, periodList) ->
-                        item(key = "cons_$period") {
-                            val pIssued = periodList.sumOf { it.issuedParas }
-                            val pDisposed = periodList.sumOf { it.disposedParas }
-                            val pOut = periodList.sumOf { it.outstandingParas }
-                            val pRec = periodList.sumOf { it.recoveryBalanceLakh }
-                            val pPct = if (pIssued == 0) 100 else (pDisposed * 100 / pIssued)
-                            AuditCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = 6.dp) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            AuditCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                elevation = 6.dp,
+                                containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                            CodePill(period)
-                                            Text("${periodList.size} departments", style = MaterialTheme.typography.titleSmall)
+                                            Icon(Icons.Rounded.ReceiptLong, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                            Text("State-Level Consolidated Position", style = MaterialTheme.typography.titleMedium)
                                         }
-                                        Text(FormatUtils.formatAmountLakh(pRec), style = MonoCodeStyle, color = AuditStatusColors.WarningDark)
+                                        CodePill("$acceptedCount/${returns.size} accepted")
                                     }
-                                    AuditProgressBar(progressPercent = pPct, color = AuditStatusColors.Success)
-                                    Text("Issued $pIssued · Disposed $pDisposed · Outstanding $pOut ($pPct% settled)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                        ReturnStatCell("Issued", "$totalIssued", MaterialTheme.colorScheme.onSurface)
+                                        ReturnStatCell("Disposed", "$totalDisposed", AuditStatusColors.Success)
+                                        ReturnStatCell("Outstanding", "$totalOutstanding", AuditStatusColors.Danger)
+                                        ReturnStatCell("Disposal %", "$stateDisposalPct%", MaterialTheme.colorScheme.primary)
+                                    }
+                                    AuditProgressBar(progressPercent = stateDisposalPct, color = MaterialTheme.colorScheme.primary)
+                                    Text("Consolidated Recovery Balance: ${FormatUtils.formatAmountLakh(totalRecoveryLakh)}", style = MonoCodeStyle, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                        }
+                        byPeriod.forEach { (period, periodList) ->
+                            item(key = "cons_$period") {
+                                val pIssued = periodList.sumOf { it.issuedParas }
+                                val pDisposed = periodList.sumOf { it.disposedParas }
+                                val pOut = periodList.sumOf { it.outstandingParas }
+                                val pRec = periodList.sumOf { it.recoveryBalanceLakh }
+                                val pPct = if (pIssued == 0) 100 else (pDisposed * 100 / pIssued)
+                                AuditCard(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), elevation = 6.dp) {
+                                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                                CodePill(period)
+                                                Text("${periodList.size} returns", style = MaterialTheme.typography.titleSmall)
+                                            }
+                                            Text(FormatUtils.formatAmountLakh(pRec), style = MonoCodeStyle, color = AuditStatusColors.WarningDark)
+                                        }
+                                        AuditProgressBar(progressPercent = pPct, color = AuditStatusColors.Success)
+                                        Text("Issued $pIssued · Disposed $pDisposed · Outstanding $pOut ($pPct% settled)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
-        }
         }
     }
 
+    // Submit / Accept / Return Workflow Sheet
     activeReturn?.let { ret ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var narrative by remember { mutableStateOf(ret.narrative) }
@@ -638,14 +990,19 @@ fun ReturnsScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     CodePill(ret.periodLabel)
                     StatusBadge(ret.status)
+                    if (!ret.auditCode.isNullOrBlank()) CodePill(ret.auditCode)
                 }
-                Text(ret.departmentName, style = MaterialTheme.typography.headlineSmall)
+                Text(ret.title.ifBlank { ret.departmentName }, style = MaterialTheme.typography.headlineSmall)
+                if (ret.unitName.isNotBlank()) {
+                    Text("${ret.departmentName} · ${ret.unitName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                }
                 OutlinedTextField(
                     value = narrative,
                     onValueChange = { narrative = it },
                     label = { Text("Submission / Review Narrative") },
                     minLines = 3,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = auditSearchFieldColors()
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (ret.status in listOf("Draft", "Returned")) {
@@ -687,6 +1044,98 @@ fun ReturnsScreen(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // + Assign Periodic Return Bottom Sheet
+    if (showAssignSheet && departments.isNotEmpty()) {
+        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        var title by remember { mutableStateOf("") }
+        var selectedDept by remember { mutableStateOf(departments.first()) }
+        var unitName by remember { mutableStateOf("") }
+        var linkedAudit by remember { mutableStateOf<AuditEntity?>(audits.firstOrNull { it.departmentId == departments.first().id }) }
+        var frequency by remember { mutableStateOf("Quarterly") }
+        var customFreq by remember { mutableStateOf("Every 6 months") }
+        var dueDate by remember { mutableStateOf("30 Jun 2026") }
+        var instructions by remember { mutableStateOf("File department voucher reconciliation, para disposal summary & recovery statement.") }
+
+        val deptUnits = remember(selectedDept) { parseDepartmentUnits(selectedDept) }
+        val deptAudits = remember(selectedDept, audits) { audits.filter { it.departmentId == selectedDept.id } }
+
+        ModalBottomSheet(onDismissRequest = { showAssignSheet = false }, sheetState = sheetState) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 28.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text("Assign Periodic Return", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text("Return Title") },
+                    placeholder = { Text("e.g., Q1 PFMS Voucher & Recovery Return") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    colors = auditSearchFieldColors()
+                )
+                Text("Department", style = MaterialTheme.typography.labelLarge)
+                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    departments.forEach { d ->
+                        FilterChip(
+                            selected = selectedDept.id == d.id,
+                            onClick = {
+                                selectedDept = d
+                                unitName = ""
+                                linkedAudit = audits.firstOrNull { it.departmentId == d.id }
+                            },
+                            label = { Text(d.name) },
+                            colors = auditFilterChipColors()
+                        )
+                    }
+                }
+                if (deptUnits.isNotEmpty()) {
+                    Text("Office / Unit (optional)", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = unitName.isBlank(), onClick = { unitName = "" }, label = { Text("Department-wide") }, colors = auditFilterChipColors())
+                        deptUnits.forEach { u ->
+                            FilterChip(selected = unitName == u, onClick = { unitName = u }, label = { Text(u) }, colors = auditFilterChipColors())
+                        }
+                    }
+                }
+                if (deptAudits.isNotEmpty()) {
+                    Text("Link to Audit (optional)", style = MaterialTheme.typography.labelLarge)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        FilterChip(selected = linkedAudit == null, onClick = { linkedAudit = null }, label = { Text("Standalone") }, colors = auditFilterChipColors())
+                        deptAudits.forEach { a ->
+                            FilterChip(selected = linkedAudit?.id == a.id, onClick = { linkedAudit = a }, label = { Text(a.code) }, colors = auditFilterChipColors())
+                        }
+                    }
+                }
+                Text("Frequency", style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Monthly", "Quarterly", "Half-Yearly", "Yearly", "Custom").forEach { f ->
+                        FilterChip(selected = frequency == f, onClick = { frequency = f }, label = { Text(f) }, colors = auditFilterChipColors())
+                    }
+                }
+                if (frequency == "Custom") {
+                    OutlinedTextField(value = customFreq, onValueChange = { customFreq = it }, label = { Text("Custom Interval") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = auditSearchFieldColors())
+                }
+                OutlinedTextField(value = dueDate, onValueChange = { dueDate = it }, label = { Text("First Return Due Date") }, modifier = Modifier.fillMaxWidth(), singleLine = true, colors = auditSearchFieldColors())
+                OutlinedTextField(value = instructions, onValueChange = { instructions = it }, label = { Text("Instructions for Department") }, modifier = Modifier.fillMaxWidth(), minLines = 2, colors = auditSearchFieldColors())
+                Button(
+                    onClick = {
+                        val effectiveFreq = if (frequency == "Custom") customFreq.trim().ifBlank { "Custom" } else frequency
+                        onAssignReturn(title.trim(), selectedDept, unitName, linkedAudit, effectiveFreq, dueDate.trim(), instructions.trim())
+                        showAssignSheet = false
+                    },
+                    enabled = title.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Assign Periodic Return") }
             }
         }
     }
@@ -734,7 +1183,7 @@ fun UsersPermissionsScreen(
             "observation.escalate" to "Escalate compliance items",
             "report.approve" to "Approve & finalise reports",
             "team.manage" to "Manage audit teams",
-            "committee.manage" to "Manage committees & minutes",
+            "committee.manage" to "Manage audit committee constitutions",
             "return.approve" to "Accept / return periodic returns",
             "analytics.review" to "Review PFMS flagged anomalies"
         )
@@ -953,46 +1402,36 @@ fun ProjectGuideScreen(
 
     val pagesCatalog = remember {
         listOf(
-            GuideModuleItem("Dashboard", "Core", "home", "Executive KPI carousel, PFMS alert spotlight, quick actions, and live offline sync card."),
-            GuideModuleItem("Work Inbox", "Core", "inbox", "3 tabs: Pending Work queue, Official Correspondence register, and Notifications feed."),
-            GuideModuleItem("Audit Planning", "Planning", "planning", "7 tabs: Annual Plan, Audit Universe, Programme Approval, Risk & Manuals, Calendar, Risk Assessment, and Resources."),
-            GuideModuleItem("Audits & Workspace", "Execution", "audits", "6 lifecycle tabs + 10-tab Audit Detail (Overview, Requests, Checklist, Evidence, Findings, Corrective, Workpapers, Review, Paperwork, Discussion)."),
+            GuideModuleItem("Dashboard", "Core", "home", "Executive KPI pastel grid, PFMS alert spotlight, quick actions, and live offline sync card."),
+            GuideModuleItem("Work Inbox", "Core", "inbox", "3 tabs: Pending Work queue, Official Correspondence register, and Notifications feed (including Audit Intimation Notices)."),
+            GuideModuleItem("Audit Planning", "Planning", "planning", "5 tabs: Annual Plan (recurrence, units, Edit/Delete, notice read status), Audit Universe & Templates (reusable templates + auditees), Calendar, Risk Assessment, and Resources."),
+            GuideModuleItem("Audits & Workspace", "Execution", "audits", "6 lifecycle tabs + 10-tab Audit Detail with top Audit Intimation Notice Banner (4 automated reminders + department read receipts) and inline Report Workbench on Reports tab."),
             GuideModuleItem("Findings & Compliance", "Assurance", "findings", "7 tabs: Findings, Objection Register, Open, Escalated, Resolved, All Cases, and Comms Log."),
             GuideModuleItem("Analytics & PFMS", "Assurance", "analytics", "4 tabs: Overview, Official Metrics, 5×5 Risk Matrix, and Flagged Payments triage."),
-            GuideModuleItem("Documents, Rules & Reports", "Knowledge", "docs", "4 tabs: Offline-capable Documents Vault, Bilingual Rules & GOs, Reports workflow, and Templates."),
+            GuideModuleItem("Documents, Rules & Reports", "Knowledge", "docs", "4 tabs: Offline-capable Documents Vault, Bilingual Rules & GOs, shared Report Workbench (Full-Screen Preview, Revise Draft, Delete Draft), and Templates."),
             GuideModuleItem("Departments & Units", "Governance", "departments", "3 tabs: Department List, Office Directory, and System Study reviews."),
-            GuideModuleItem("Audit Committees", "Governance", "committees", "3 tabs: Committees, Meetings schedule, and Proceedings minutes."),
-            GuideModuleItem("Periodic Returns", "Governance", "returns", "2 tabs: Department Returns and Directorate & State consolidation."),
+            GuideModuleItem("Audit Committees", "Governance", "committees", "Audit Committee constitution registry (Ordinary II-A, Serious II-B, State Oversight) with quorum, recusal & voting policies; Admin/Director/CAO edit & delete."),
+            GuideModuleItem("Periodic Returns", "Governance", "returns", "2 tabs: Department Returns with + Assign Return, tappable Linked Audit pills & Office/Unit filters, plus Directorate & State consolidation."),
             GuideModuleItem("Settings & Offline", "Admin", "settings", "5 tabs: Offline & Sync (with offline document downloads), General, Notifications, Data & Retention, Developer & Integrations.")
-        )
-    }
-
-    val playbooks = remember {
-        listOf(
-            GuidePlaybook("01", "Offline-First Fieldwork & Sync", "settings", "Open Offline Settings", "Every audit, finding, compliance item, committee record, and return is stored locally in Room SQLite. Toggle Work Offline Mode in Settings to inspect or update records with zero network; edits queue in the Sync Outbox and sync automatically on reconnect."),
-            GuidePlaybook("02", "Download Documents for Offline Reading", "docs", "Open Documents Vault", "Turn on 'Make Documents Available Offline' in Settings or tap the download icon on any Guideline, Policy, Circular, or Report. Downloaded files remain readable offline."),
-            GuidePlaybook("03", "Annual Audit Planning & Risk Universe", "planning", "Open Audit Planning", "Manage the 7 Planning tabs: Annual Plan, Audit Universe DDO register, Programme Approval workflow, Risk & Manuals checkpoints, Month/FY Calendar, Risk Recalculation, and Officer Resources."),
-            GuidePlaybook("04", "10-Tab Audit Field Execution", "audits", "Open Audits", "Open any audit to run Record Requests, interactive Checklists, frozen Evidence, Findings, Corrective Actions, Workpapers, Quality Review gates, bilingual Paperwork, and Field Discussion."),
-            GuidePlaybook("05", "Analytics, Official Metrics & PFMS Triage", "analytics", "Open Analytics", "Inspect Directorate Official Metrics, tap any cell in the 5×5 Risk Matrix, and Accept or reject False Positives in Flagged Payments."),
-            GuidePlaybook("06", "Committees, Periodic Returns & RBAC", "committees", "Open Committees", "Record Ordinary / SIC / Oversight committee proceedings, consolidate Q2/Q3 returns, and edit live RBAC switches as System Administrator.")
         )
     }
 
     val roleGuides = remember {
         listOf(
-            Triple("System Administrator", "Full Platform Governance", "Manage users, customize live RBAC permission matrix, inspect activity & login audit trail, configure retention & integrations."),
-            Triple("Director of Internal Audit", "Statutory Head", "Approve Annual Audit Programmes, oversee state-level Periodic Return consolidation, chair Oversight Committees, approve final reports."),
-            Triple("Chief Audit Officer (CAO)", "Review & Quality Control", "Review Under-Review audits, approve Working Papers, triage PFMS payment anomalies, escalate overdue ATR compliance items."),
-            Triple("Senior Auditor", "Field Team Lead", "Lead field engagements, issue Record Requisitions, execute Checklists, log frozen Evidence, raise quantified Findings, draft Reports."),
+            Triple("System Administrator", "Full Platform Governance", "Manage users, customize live RBAC permission matrix, manage Audit Committee constitutions, inspect activity & login audit trail, configure retention."),
+            Triple("Director of Internal Audit", "Statutory Head", "Approve Annual Audit Plans & Audit Committee constitutions, oversee state-level Periodic Return consolidation, approve & issue final DSC-signed reports."),
+            Triple("Chief Audit Officer (CAO)", "Review & Quality Control", "Plan audits from reusable templates, verify Audit Intimation Notice read receipts, review audits, manage committees, triage PFMS payment anomalies, escalate overdue ATR items."),
+            Triple("Senior Auditor", "Field Team Lead", "Lead field engagements, resend audit notices & reminders, issue Record Requisitions, execute Checklists, log frozen Evidence, raise quantified Findings, draft & revise Reports."),
             Triple("Junior Auditor", "Field Execution Support", "Execute assigned checklist procedures, attach working papers & evidence, post field discussion updates—even offline."),
-            Triple("Department Coordinator", "Auditee Liaison", "Fulfill Record Requests, submit Department ATR responses to findings, file quarterly Periodic Returns.")
+            Triple("Department Coordinator", "Auditee Liaison", "Acknowledge Audit Intimation Notices (Mark Notice as Read), fulfill Record Requests, submit Department ATR responses to findings, file Periodic Returns.")
         )
     }
 
-    val topTabs = remember(pagesCatalog.size, playbooks.size, roleGuides.size) {
+    val allWorkflowsCount = WorkflowDemoCatalog.allWorkflows.size
+    val topTabs = remember(pagesCatalog.size, allWorkflowsCount, roleGuides.size) {
         listOf(
             ModuleTabSpec("pages", "Pages & Modules", pagesCatalog.size),
-            ModuleTabSpec("workflows", "Workflows", playbooks.size),
+            ModuleTabSpec("workflows", "Workflows", allWorkflowsCount),
             ModuleTabSpec("roles", "Roles", roleGuides.size)
         )
     }
@@ -1194,10 +1633,3 @@ private data class GuideModuleItem(
     val summary: String
 )
 
-private data class GuidePlaybook(
-    val step: String,
-    val title: String,
-    val moduleKey: String,
-    val actionLabel: String,
-    val summary: String
-)

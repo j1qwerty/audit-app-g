@@ -43,7 +43,14 @@ object SeedData {
                 "Vikram Chauhan (Co-lead), Amit Kumar, Neha Gupta", 8.5, 45,
                 "Verify the correctness of expenditure, adherence to budget provisions, and proper adjustment of advances for FY 2025-26.",
                 "Expenditure registers, vouchers, treasury reconciliations, utilisation certificates and advance ledgers across 25 DDOs in 5 districts.",
-                72, 64, updatedAt = now - 1000L
+                72, 64,
+                unitName = "Medical Health",
+                auditMode = "Post-audit",
+                frequency = "Yearly",
+                periodicReturnId = "ret_hfw_q3",
+                intimationSentAt = "06 Nov 2026 · 10:15",
+                intimationSummary = "Audit Intimation Notice dispatched to Health & Family Welfare (Medical Health) with 4 automated reminder milestones.",
+                updatedAt = now - 1000L
             ),
             AuditEntity(
                 "a2", "PA-2026-002", "Performance Audit of Mid-Day Meal Scheme - Coverage, Quality & Fund Flow",
@@ -52,7 +59,14 @@ object SeedData {
                 "Neha Gupta (Co-lead), Rohit Mishra", 11.2, 60,
                 "Evaluate whether the scheme achieved intended objectives economically, efficiently and effectively, and identify causes of shortfall.",
                 "Scheme coverage, fund flow, beneficiary lists, physical infrastructure and outcome indicators across 6 sampled districts.",
-                66, 56, updatedAt = now - 2000L
+                66, 56,
+                unitName = "Mid-Day Meal Authority",
+                auditMode = "Concurrent",
+                frequency = "Quarterly",
+                periodicReturnId = "ret_bed_q3",
+                intimationSentAt = "12 Nov 2026 · 09:30",
+                intimationSummary = "Audit Intimation Notice dispatched to Basic Education (Mid-Day Meal Authority).",
+                updatedAt = now - 2000L
             ),
             AuditEntity(
                 "a3", "CA-2026-003", "Compliance Audit of Tendering & Procurement for Road Works",
@@ -61,7 +75,14 @@ object SeedData {
                 "Amit Kumar (Co-lead), Kavita Singh, Anita Singh", 9.8, 50,
                 "Examine compliance with applicable Acts, Financial Rules and departmental orders governing road works procurement and payments.",
                 "Tender files, approval memos, measurement books, statutory registers and running account payment records.",
-                84, 71, updatedAt = now - 3000L
+                84, 71,
+                unitName = "Roads & Bridges Wing",
+                auditMode = "Pre-audit",
+                frequency = "Quarterly",
+                periodicReturnId = "ret_pwd_q3",
+                intimationSentAt = "01 Nov 2026 · 11:00",
+                intimationSummary = "Audit Intimation Notice dispatched to Public Works Department (Roads & Bridges Wing).",
+                updatedAt = now - 3000L
             ),
             AuditEntity(
                 "a4", "IA-2026-004", "IT Audit of CCTNS Platform and e-FIR System - Access & Audit Trails",
@@ -984,11 +1005,13 @@ object SeedData {
             chairName = "Anil Kumar Yadav (E-in-C)",
             secretaryName = "Ravi Prakash (Coordinator)",
             memberCount = 6,
-            nextMeetingDate = "18 Dec 2026 · 11:00 AM",
-            nextMeetingVenue = "Nirman Bhawan Conf. Hall, Lucknow",
-            meetingPhase = "Agenda Circulated",
             policyReady = true,
-            latestMinutes = "Agenda circulated for 14 pending PWD paras including MB verification finding f01 and single-bidder tenders (f02)."
+            policyRef = "GO-1142/PWD/Part-IIA",
+            recusalPolicy = "Division engineers recuse from paras concerning their own tenure.",
+            votingPolicy = "Simple majority with Chair casting vote.",
+            membersList = "Anil Kumar Yadav (Chair), Ravi Prakash (Secretary), Rajesh Kumar Singh (CAO), Chief Engineer (Bridges), FA-PWD, Senior Auditor Representative",
+            startDate = "01 Apr 2025",
+            endDate = "31 Mar 2028"
         ),
         CommitteeEntity(
             id = "com_sic_state",
@@ -1001,11 +1024,13 @@ object SeedData {
             chairName = "Dr. Meena Sharma (Audit Director)",
             secretaryName = "Rajesh Kumar Singh (CAO)",
             memberCount = 7,
-            nextMeetingDate = "22 Dec 2026 · 03:00 PM",
-            nextMeetingVenue = "Directorate Auditorium, Yojana Bhawan",
-            meetingPhase = "Scheduled",
             policyReady = true,
-            latestMinutes = "Prior session directed recovery proceedings on 214 duplicate scholarship cases (f04) and lapsed bank guarantees (f15)."
+            policyRef = "GO-884/FIN/Part-IIB-SIC",
+            recusalPolicy = "Mandatory written conflict disclosure prior to Part II(B) scrutiny.",
+            votingPolicy = "2/3rd quorum consensus required for recovery waiver or vigilance referral.",
+            membersList = "Dr. Meena Sharma (Chair), Rajesh Kumar Singh (Secretary), Finance Controller, Legal Advisor, Director Social Welfare, E-in-C Irrigation, Vigilance Nominee",
+            startDate = "01 Jan 2026",
+            endDate = "31 Dec 2028"
         ),
         CommitteeEntity(
             id = "com_state_over",
@@ -1018,11 +1043,13 @@ object SeedData {
             chairName = "Principal Secretary (Finance)",
             secretaryName = "Dr. Meena Sharma (Audit Director)",
             memberCount = 9,
-            nextMeetingDate = "14 Jan 2027 · 10:30 AM",
-            nextMeetingVenue = "Lok Bhawan Committee Room 2",
-            meetingPhase = "Minutes Confirmed",
             policyReady = true,
-            latestMinutes = "Confirmed FY 2026-27 annual audit coverage targets, mandatory offline fieldwork SOP, and Level-4 escalation norms."
+            policyRef = "GO-310/CS-Oversight/2024",
+            recusalPolicy = "Department heads recuse when their own department paras are escalated to Level 4.",
+            votingPolicy = "Consensus recorded in formal statutory resolution.",
+            membersList = "Principal Secretary Finance (Chair), Dr. Meena Sharma (Secretary), Addl. CS Health, Addl. CS PWD, DG Treasury, Rajesh Kumar Singh (CAO), 3 External Domain Members",
+            startDate = "01 Apr 2024",
+            endDate = "31 Mar 2027"
         )
     )
 
@@ -1040,7 +1067,13 @@ object SeedData {
             disposedParas = 16,
             outstandingParas = 12,
             recoveryBalanceLakh = 1440.0,
-            narrative = "5 of 7 CMO offices have compiled surrender challans for unspent balances; drug testing lab certificates awaited from 2 districts."
+            narrative = "5 of 7 CMO offices have compiled surrender challans for unspent balances; drug testing lab certificates awaited from 2 districts.",
+            title = "Quarterly Expenditure & Para Disposal Return",
+            auditId = "a1",
+            auditCode = "FA-2026-001",
+            unitName = "Medical Health",
+            frequency = "Quarterly",
+            assignedFromPlan = true
         ),
         PeriodicReturnEntity(
             id = "ret_pwd_q3",
@@ -1055,7 +1088,13 @@ object SeedData {
             disposedParas = 15,
             outstandingParas = 19,
             recoveryBalanceLakh = 118.5,
-            narrative = "Returned by CAO: measurement book inquiry status and division-wise tender delay justification annexures missing."
+            narrative = "Returned by CAO: measurement book inquiry status and division-wise tender delay justification annexures missing.",
+            title = "Road Works Procurement & MB Compliance Return",
+            auditId = "a3",
+            auditCode = "CA-2026-003",
+            unitName = "Roads & Bridges Wing",
+            frequency = "Quarterly",
+            assignedFromPlan = true
         ),
         PeriodicReturnEntity(
             id = "ret_bed_q3",
@@ -1070,7 +1109,13 @@ object SeedData {
             disposedParas = 14,
             outstandingParas = 8,
             recoveryBalanceLakh = 46.2,
-            narrative = "Draft prepared after reconciling FCI food grain stocks across 4 of 6 sampled districts."
+            narrative = "Draft prepared after reconciling FCI food grain stocks across 4 of 6 sampled districts.",
+            title = "Mid-Day Meal Fund Flow & Stock Return",
+            auditId = "a2",
+            auditCode = "PA-2026-002",
+            unitName = "Mid-Day Meal Authority",
+            frequency = "Quarterly",
+            assignedFromPlan = true
         ),
         PeriodicReturnEntity(
             id = "ret_swf_q2",
@@ -1085,7 +1130,13 @@ object SeedData {
             disposedParas = 15,
             outstandingParas = 4,
             recoveryBalanceLakh = 42.8,
-            narrative = "Accepted by Audit Directorate; remaining 4 paras linked to ongoing Post-Matric Scholarship forensic audit."
+            narrative = "Accepted by Audit Directorate; remaining 4 paras linked to ongoing Post-Matric Scholarship forensic audit.",
+            title = "Scholarship DBT Para Settlement Return",
+            auditId = "a5",
+            auditCode = "FoA-2026-005",
+            unitName = "Scholarship Cell",
+            frequency = "Quarterly",
+            assignedFromPlan = false
         )
     )
 
@@ -1142,13 +1193,13 @@ object SeedData {
         ),
         NotificationEntity(
             id = "nf_6",
-            type = "Compliance",
-            title = "PWD Audit Committee Agenda Circulated",
-            body = "Meeting scheduled for 18 Dec 2026 at Nirman Bhawan Conf. Hall.",
-            timestamp = "05 Dec · 11:20",
-            isRead = true,
-            targetModule = "committees",
-            targetId = "com_pwd_ord"
+            type = "Notice",
+            title = "Audit Intimation Notice — FA-2026-001 (Health & Family Welfare)",
+            body = "Intimation notice & 4 automated reminder milestones dispatched for Medical Health unit. Awaiting Department Coordinator read receipt.",
+            timestamp = "06 Nov · 10:15",
+            isRead = false,
+            targetModule = "audits",
+            targetId = "a1"
         ),
         NotificationEntity(
             id = "nf_7",
@@ -1209,6 +1260,190 @@ object SeedData {
             roleLabel = "Department Coordinator",
             description = "Submits departmental ATR responses, uploads utilisation documents and files periodic returns.",
             actionsCsv = "finding.respond"
+        )
+    )
+
+    fun auditees(): List<AuditeeEntity> = listOf(
+        AuditeeEntity("au_1", "DDO-FIN-01", "Directorate of Treasury & Accounts", "d_fin", "Finance Department", "Directorate of Treasuries", "DDO / Treasury", "Lucknow", "Sanjay Gupta", "Critical", 88, "Quarterly"),
+        AuditeeEntity("au_2", "DDO-PWD-04", "Chief Engineer Office — Roads & Bridges", "d_pwd", "Public Works Department", "Roads & Bridges Wing", "Works Division", "Varanasi", "Anil Kumar Yadav", "Critical", 91, "Quarterly"),
+        AuditeeEntity("au_3", "DDO-HLT-09", "District Medical Supplies & e-Hospital Cell", "d_hfw", "Health & Family Welfare", "Medical Health", "Health Store", "Prayagraj", "Dr. S.K. Shukla", "High", 79, "Yearly"),
+        AuditeeEntity("au_4", "DDO-EDU-12", "State Mid-Day Meal Authority", "d_bed", "Basic Education", "Mid-Day Meal Authority", "Autonomous Body", "Lucknow", "Deepak Kumar", "High", 74, "Quarterly"),
+        AuditeeEntity("au_5", "DDO-SWF-05", "Post-Matric Scholarship DBT Cell", "d_swf", "Social Welfare", "Scholarship Cell", "Scheme Unit", "Lucknow", "Kavita Ram", "Critical", 89, "Monthly"),
+        AuditeeEntity("au_6", "DDO-AGR-07", "Seed & Fertilizer Subsidy Cell", "d_agr", "Agriculture", "Agriculture", "Scheme Unit", "Meerut", "Manoj Kumar Singh", "Medium", 61, "Yearly"),
+        AuditeeEntity("au_7", "DDO-REV-03", "District Land Records & Mutation Office", "d_rev", "Revenue", "Land Records", "Revenue Unit", "Kanpur Nagar", "Sudhir Bobade", "High", 76, "Yearly")
+    )
+
+    fun auditTemplates(): List<AuditTemplateEntity> = listOf(
+        AuditTemplateEntity(
+            id = "atpl_1",
+            name = "Annual Health Expenditure & DDO Audit",
+            auditeeId = "au_3",
+            auditeeName = "District Medical Supplies & e-Hospital Cell",
+            departmentId = "d_hfw",
+            departmentName = "Health & Family Welfare",
+            unitName = "Medical Health",
+            type = "Financial",
+            auditMode = "Post-audit",
+            priority = "High",
+            riskScore = 76,
+            leadAuditorId = "u_senior1",
+            leadAuditorName = "Priya Yadav",
+            frequency = "Yearly",
+            requirePeriodicReturn = true,
+            returnFrequency = "Quarterly",
+            returnTitle = "Quarterly Health Expenditure & UC Return",
+            objectives = "Verify expenditure vouchers, drug procurement rate contracts, and Rule 238 utilisation certificates.",
+            scope = "Sampled CMO offices, cash books, PFMS disbursement scrolls, and drug depot stock ledgers."
+        ),
+        AuditTemplateEntity(
+            id = "atpl_2",
+            name = "Quarterly PWD Road Works Compliance Template",
+            auditeeId = "au_2",
+            auditeeName = "Chief Engineer Office — Roads & Bridges",
+            departmentId = "d_pwd",
+            departmentName = "Public Works Department",
+            unitName = "Roads & Bridges Wing",
+            type = "Compliance",
+            auditMode = "Pre-audit",
+            priority = "Critical",
+            riskScore = 88,
+            leadAuditorId = "u_senior1",
+            leadAuditorName = "Priya Yadav",
+            frequency = "Quarterly",
+            requirePeriodicReturn = true,
+            returnFrequency = "Quarterly",
+            returnTitle = "Division-wise Tender & MB Return",
+            objectives = "Ensure adherence to Procurement Rules 2020, BOQ tolerances, and performance bank guarantee validity.",
+            scope = "Running account bills, measurement books, e-Procurement tender logs, and mobilisation advance ledgers."
+        ),
+        AuditTemplateEntity(
+            id = "atpl_3",
+            name = "Bi-Annual Scholarship DBT Forensic Check",
+            auditeeId = "au_5",
+            auditeeName = "Post-Matric Scholarship DBT Cell",
+            departmentId = "d_swf",
+            departmentName = "Social Welfare",
+            unitName = "Scholarship Cell",
+            type = "Forensic",
+            auditMode = "Special",
+            priority = "Critical",
+            riskScore = 92,
+            leadAuditorId = "u_senior2",
+            leadAuditorName = "Vikram Chauhan",
+            frequency = "Custom",
+            customIntervalLabel = "Every 6 months",
+            requirePeriodicReturn = true,
+            returnFrequency = "Monthly",
+            returnTitle = "Monthly DBT Exception & Recovery Return",
+            objectives = "Detect duplicate Aadhaar-seeded disbursements and verify institute vendor authenticity.",
+            scope = "DBT bank scrolls, PFMS batches, student registries, and institute KYC filings."
+        ),
+        AuditTemplateEntity(
+            id = "atpl_4",
+            name = "Mid-Day Meal Outcome & Fund Flow Template",
+            auditeeId = "au_4",
+            auditeeName = "State Mid-Day Meal Authority",
+            departmentId = "d_bed",
+            departmentName = "Basic Education",
+            unitName = "Mid-Day Meal Authority",
+            type = "Performance",
+            auditMode = "Concurrent",
+            priority = "High",
+            riskScore = 68,
+            leadAuditorId = "u_senior2",
+            leadAuditorName = "Vikram Chauhan",
+            frequency = "Quarterly",
+            requirePeriodicReturn = false,
+            objectives = "Assess beneficiary coverage, grain stock reconciliation, and school kitchen grant utilisation.",
+            scope = "Block education offices, FCI lifting statements, and district mid-day meal registers."
+        )
+    )
+
+    fun auditNoticeEvents(): List<AuditNoticeEventEntity> = listOf(
+        AuditNoticeEventEntity(
+            id = "nev_a1_1",
+            auditId = "a1",
+            kind = "Initial",
+            milestoneKey = "initial",
+            title = "Initial Audit Intimation Dispatched",
+            note = "Formal audit intimation issued under GO-114 for Health & Family Welfare (Medical Health). Keep cash books, PFMS scrolls & vouchers ready.",
+            actorName = "Rajesh Kumar Singh",
+            timestamp = "06 Nov 2026 · 10:15",
+            recipientsSummary = "Sunita Devi (Department Coordinator · HFW)"
+        ),
+        AuditNoticeEventEntity(
+            id = "nev_a1_2",
+            auditId = "a1",
+            kind = "AutoReminder",
+            milestoneKey = "created_plus_1d",
+            title = "Auto-Reminder (+1d created)",
+            note = "Automated 24-hour follow-up confirming audit intimation receipt and liaison officer nomination.",
+            actorName = "Automated Scheduler",
+            timestamp = "07 Nov 2026 · 10:15",
+            recipientsSummary = "Sunita Devi (Department Coordinator · HFW)"
+        ),
+        AuditNoticeEventEntity(
+            id = "nev_a1_3",
+            auditId = "a1",
+            kind = "AutoReminder",
+            milestoneKey = "start_minus_7d",
+            title = "Auto-Reminder (-7d start)",
+            note = "One week before scheduled audit commencement (14 Nov 2026). Ensure requisitioned records are indexed.",
+            actorName = "Automated Scheduler",
+            timestamp = "07 Nov 2026 · 14:00",
+            recipientsSummary = "Sunita Devi (Department Coordinator · HFW)"
+        ),
+        AuditNoticeEventEntity(
+            id = "nev_a2_1",
+            auditId = "a2",
+            kind = "Initial",
+            milestoneKey = "initial",
+            title = "Initial Audit Intimation Dispatched",
+            note = "Audit intimation dispatched for Performance Audit of Mid-Day Meal Scheme.",
+            actorName = "Rajesh Kumar Singh",
+            timestamp = "12 Nov 2026 · 09:30",
+            recipientsSummary = "Deepak Kumar (Department Coordinator · BED)"
+        ),
+        AuditNoticeEventEntity(
+            id = "nev_a3_1",
+            auditId = "a3",
+            kind = "Initial",
+            milestoneKey = "initial",
+            title = "Initial Audit Intimation Dispatched",
+            note = "Pre-audit intimation issued for Roads & Bridges Wing procurement verification.",
+            actorName = "Rajesh Kumar Singh",
+            timestamp = "01 Nov 2026 · 11:00",
+            recipientsSummary = "Ravi Prakash (Department Coordinator · PWD)"
+        )
+    )
+
+    fun auditNoticeReceipts(): List<AuditNoticeReceiptEntity> = listOf(
+        AuditNoticeReceiptEntity(
+            id = "nrc_a1_coord1",
+            auditId = "a1",
+            userId = "u_coord1",
+            userName = "Sunita Devi",
+            roleLabel = "Department Coordinator (HFW)",
+            departmentId = "d_hfw",
+            readAt = null // Unread initially — ready for Coordinator to mark as read!
+        ),
+        AuditNoticeReceiptEntity(
+            id = "nrc_a2_coord2",
+            auditId = "a2",
+            userId = "u_coord2",
+            userName = "Deepak Kumar",
+            roleLabel = "Department Coordinator (BED)",
+            departmentId = "d_bed",
+            readAt = "13 Nov 2026 · 11:20"
+        ),
+        AuditNoticeReceiptEntity(
+            id = "nrc_a3_coord3",
+            auditId = "a3",
+            userId = "u_coord3",
+            userName = "Ravi Prakash",
+            roleLabel = "Department Coordinator (PWD)",
+            departmentId = "d_pwd",
+            readAt = "02 Nov 2026 · 15:40"
         )
     )
 }

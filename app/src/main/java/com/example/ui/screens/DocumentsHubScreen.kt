@@ -57,8 +57,10 @@ import androidx.compose.ui.unit.dp
 import com.example.data.AuditEntity
 import com.example.data.DepartmentEntity
 import com.example.data.DocumentEntity
+import com.example.data.FindingEntity
 import com.example.data.ReportEntity
 import com.example.data.RuleReferenceEntity
+import com.example.data.UserEntity
 import com.example.ui.components.AuditCard
 import com.example.ui.components.CodePill
 import com.example.ui.components.EmptyStateCard
@@ -67,6 +69,7 @@ import com.example.ui.components.FilterGroupSpec
 import com.example.ui.components.FormatUtils
 import com.example.ui.components.ModuleTabSpec
 import com.example.ui.components.ModuleTopTabs
+import com.example.ui.components.ReportWorkbench
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.isDarkSurface
@@ -88,16 +91,19 @@ fun DocumentsHubScreen(
     rules: List<RuleReferenceEntity>,
     reports: List<ReportEntity>,
     audits: List<AuditEntity>,
+    findings: List<FindingEntity>,
     departments: List<DepartmentEntity>,
+    currentUser: UserEntity,
     isOffline: Boolean,
     downloadingDocIds: Set<String>,
-    canApproveReports: Boolean,
     onOpenDocument: (DocumentEntity) -> Unit,
     onDownloadDocument: (DocumentEntity) -> Unit,
     onRemoveOfflineDocument: (DocumentEntity) -> Unit,
     onAddDocument: (String, String, String, DepartmentEntity?, String, String, String, Boolean) -> Unit,
-    onAdvanceReport: (ReportEntity) -> Unit,
-    onGenerateReport: (AuditEntity, String, String) -> Unit,
+    onAdvanceReport: (ReportEntity, String?, String) -> Unit,
+    onReviseReport: (ReportEntity, String, String, String, String) -> Unit,
+    onDeleteReport: (ReportEntity) -> Unit,
+    onGenerateReport: (AuditEntity, String, String, String, String, Boolean) -> Unit,
     onOpenOfflineSettings: () -> Unit
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) } // 0=Documents, 1=Rules & GOs, 2=Reports, 3=Templates
@@ -113,17 +119,11 @@ fun DocumentsHubScreen(
     var ruleStatusFilter by rememberSaveable { mutableStateOf("All") }
     var ruleCatFilter by rememberSaveable { mutableStateOf("All") }
 
-    // Reports filters
-    var reportQuery by rememberSaveable { mutableStateOf("") }
-    var reportStatusFilter by rememberSaveable { mutableStateOf("All") }
-    var reportSort by rememberSaveable { mutableStateOf("Newest") }
-
     // Templates state
     var templateQuery by rememberSaveable { mutableStateOf("") }
     var previewTemplate by remember { mutableStateOf<ReportTemplateSpec?>(null) }
 
     var showUploadSheet by remember { mutableStateOf(false) }
-    var showGenerateReportSheet by remember { mutableStateOf(false) }
     val dark = isDarkSurface()
 
     val reportTemplates = remember {
@@ -383,91 +383,22 @@ fun DocumentsHubScreen(
                 }
 
                 // =========================================================
-                // TAB 2: REPORTS (Generated Audit Reports + Workflow)
+                // TAB 2: REPORTS (Shared ReportWorkbench with Full-Screen Preview, Revise & Delete)
                 // =========================================================
                 2 -> {
-                    val filteredReports = remember(reports, reportQuery, reportStatusFilter, reportSort) {
-                        val list = reports.filter { r ->
-                            val matchesSt = reportStatusFilter == "All" || r.status == reportStatusFilter
-                            val matchesQ = reportQuery.isBlank() ||
-                                r.title.contains(reportQuery, true) ||
-                                r.departmentName.contains(reportQuery, true) ||
-                                r.templateName.contains(reportQuery, true)
-                            matchesSt && matchesQ
-                        }
-                        when (reportSort) {
-                            "Title (A-Z)" -> list.sortedBy { it.title }
-                            "Status" -> list.sortedBy { it.status }
-                            else -> list
-                        }
-                    }
-
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 88.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        item {
-                            ExpandableSearchFilterSortBar(
-                                summaryText = "${filteredReports.size} of ${reports.size} audit reports",
-                                searchQuery = reportQuery,
-                                onSearchChange = { reportQuery = it },
-                                searchPlaceholder = "Search report title, department, template…",
-                                filterGroups = listOf(
-                                    FilterGroupSpec(
-                                        label = "Approval Stage",
-                                        options = listOf("All", "Draft", "In Review", "Approved", "Final"),
-                                        selected = reportStatusFilter,
-                                        onSelect = { reportStatusFilter = it }
-                                    )
-                                ),
-                                sortOptions = listOf("Newest", "Title (A-Z)", "Status"),
-                                selectedSort = reportSort,
-                                defaultSort = "Newest",
-                                onSortSelect = { reportSort = it },
-                                onResetAll = {
-                                    reportQuery = ""
-                                    reportStatusFilter = "All"
-                                    reportSort = "Newest"
-                                },
-                                testTagPrefix = "docs_reports"
-                            )
-                        }
-                        items(filteredReports, key = { it.id }) { report ->
-                            AuditCard(shape = RoundedCornerShape(16.dp), elevation = 6.dp, modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        StatusBadge(label = report.status, showDot = true)
-                                        StatusBadge(label = "v${report.version}")
-                                        if (report.syncState == "PENDING") StatusBadge(label = "Queued")
-                                    }
-                                    Text(report.title, style = MaterialTheme.typography.titleSmall)
-                                    Text(text = "${report.departmentName} · ${report.templateName}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-                                    Text(report.summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    Text(
-                                        text = "Prepared by ${report.generatedByName} (${report.generatedAt})" +
-                                            if (report.approvedBy != null) " · Approved by ${report.approvedBy}" else "",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    if (canApproveReports && report.status != "Final") {
-                                        val nextLabel = when (report.status) {
-                                            "Draft" -> "Submit for Review"
-                                            "In Review" -> "Approve Report"
-                                            else -> "Issue Final Report"
-                                        }
-                                        Button(
-                                            onClick = { onAdvanceReport(report) },
-                                            shape = RoundedCornerShape(10.dp),
-                                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
-                                        ) {
-                                            Text(nextLabel, style = MaterialTheme.typography.labelLarge)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ReportWorkbench(
+                        reports = reports,
+                        audits = audits,
+                        findings = findings,
+                        departments = departments,
+                        currentUser = currentUser,
+                        fixedAudit = null,
+                        embeddedInScroll = false,
+                        onGenerateReport = onGenerateReport,
+                        onReviseReport = onReviseReport,
+                        onAdvanceReport = onAdvanceReport,
+                        onDeleteReport = onDeleteReport
+                    )
                 }
 
                 // =========================================================
@@ -528,17 +459,17 @@ fun DocumentsHubScreen(
             }
         }
 
-        if (selectedTab == 0 || selectedTab == 2) {
+        if (selectedTab == 0) {
             FloatingActionButton(
-                onClick = { if (selectedTab == 0) showUploadSheet = true else showGenerateReportSheet = true },
+                onClick = { showUploadSheet = true },
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(18.dp)
-                    .testTag(if (selectedTab == 0) "upload_doc_fab" else "generate_report_fab")
+                    .testTag("upload_doc_fab")
             ) {
-                Icon(Icons.Rounded.Add, contentDescription = if (selectedTab == 0) "Add document" else "Generate report")
+                Icon(Icons.Rounded.Add, contentDescription = "Add document")
             }
         }
     }
@@ -550,17 +481,6 @@ fun DocumentsHubScreen(
             onSave = { name, cat, kind, dept, desc, tags, body, saveOff ->
                 onAddDocument(name, cat, kind, dept, desc, tags, body, saveOff)
                 showUploadSheet = false
-            }
-        )
-    }
-
-    if (showGenerateReportSheet && audits.isNotEmpty()) {
-        GenerateReportSheet(
-            audits = audits,
-            onDismiss = { showGenerateReportSheet = false },
-            onGenerate = { audit, template, summary ->
-                onGenerateReport(audit, template, summary)
-                showGenerateReportSheet = false
             }
         )
     }
@@ -589,12 +509,11 @@ fun DocumentsHubScreen(
                     onClick = {
                         previewTemplate = null
                         selectedTab = 2
-                        showGenerateReportSheet = true
                     },
                     modifier = Modifier.fillMaxWidth().height(48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text("Use Template to Generate Report")
+                    Text("Open Report Workbench")
                 }
             }
         }
@@ -787,53 +706,6 @@ private fun AddDocumentSheet(
                 shape = RoundedCornerShape(14.dp)
             ) {
                 Text("Save Document")
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun GenerateReportSheet(
-    audits: List<AuditEntity>,
-    onDismiss: () -> Unit,
-    onGenerate: (AuditEntity, String, String) -> Unit
-) {
-    var selectedAuditIdx by remember { mutableIntStateOf(0) }
-    var template by remember { mutableStateOf("Detailed Audit Report") }
-    var summary by remember { mutableStateOf("") }
-
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text("Generate Draft Audit Report", style = MaterialTheme.typography.headlineSmall)
-            Text("Select Audit", style = MaterialTheme.typography.labelLarge)
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                audits.take(10).forEachIndexed { idx, audit ->
-                    FilterChip(selected = selectedAuditIdx == idx, onClick = { selectedAuditIdx = idx }, label = { Text(audit.code) })
-                }
-            }
-            Text("Report Template", style = MaterialTheme.typography.labelLarge)
-            Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf("Detailed Audit Report", "Executive Summary", "Compliance ATR Pack", "Forensic Brief").forEach { t ->
-                    FilterChip(selected = template == t, onClick = { template = t }, label = { Text(t) })
-                }
-            }
-            OutlinedTextField(value = summary, onValueChange = { summary = it }, label = { Text("Executive Summary (optional)") }, minLines = 3, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp))
-            Button(
-                onClick = {
-                    val audit = audits[selectedAuditIdx.coerceIn(0, audits.lastIndex)]
-                    onGenerate(audit, template, summary)
-                },
-                modifier = Modifier.fillMaxWidth().height(50.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text("Generate Draft Report")
             }
         }
     }

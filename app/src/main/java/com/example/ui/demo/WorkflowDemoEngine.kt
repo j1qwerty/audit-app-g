@@ -3,7 +3,7 @@ package com.example.ui.demo
 import com.example.ui.components.PastelTone
 
 sealed interface DemoStepAction {
-    /** Visually shows Login screen, highlights the role card, then signs in as that role. */
+    /** Visually shows Login screen, highlights the role card & submit button, then signs in as that role. */
     data class ReloginAs(val roleKey: String, val officerName: String) : DemoStepAction
 
     /** Navigates to a module or bottom tab and optionally switches to a specific tab index. */
@@ -13,6 +13,7 @@ sealed interface DemoStepAction {
         val tabIndex: Int? = null,
         val tabKey: String? = null,
         val openFirstAudit: Boolean = false,
+        val openAuditId: String? = null,
         val openAuditIndex: Int = 0
     ) : DemoStepAction
 
@@ -54,50 +55,53 @@ data class WorkflowDemoDefinition(
 )
 
 /**
- * All 17 end-to-end Workflow Demos matching AuditManagementSystem-mobile/client/src/lib/demoSteps.js
- * and guideContent.js in exact DEMO_ORDER.
+ * All 18 end-to-end Workflow Demos matching AuditManagement-g-main/src/lib/demoSteps.js
+ * in exact DEMO_ORDER.
  */
 object WorkflowDemoCatalog {
 
     val allWorkflows: List<WorkflowDemoDefinition> = listOf(
-        // 1. system-study
+        // 1. plan-audit
         WorkflowDemoDefinition(
-            id = "system-study",
-            title = "Register units and approve a system study",
-            intro = "Register a sub-office, document its process and control gaps, independently approve the study and link it to a pre-audit.",
-            duration = "5–8 min",
-            roles = listOf("Admin", "Senior Auditor"),
-            tone = PastelTone.Lavender,
+            id = "plan-audit",
+            title = "Plan an audit with templates, recurrence & returns",
+            intro = "Register an auditee and reusable audit template (Custom frequency), plan an engagement with an inline Periodic Return, and verify it across Annual Plan, Calendar, Risk Assessment & Resources.",
+            duration = "5 min",
+            roles = listOf("Admin", "CAO"),
+            tone = PastelTone.Sky,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as System Administrator to register auditee units", "Admin", 2200),
-                DemoStep(DemoStepAction.Navigate("departments", "departments", 0, "dept_list"), "Open Departments & Offices directory", "Admin"),
-                DemoStep(DemoStepAction.SwitchTab("departments", 1, "office_directory"), "Inspect Office Directory for Health & Family Welfare sub-offices", "Admin"),
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch role to Senior Audit Officer to prepare a System Study", "Senior Auditor", 2200),
-                DemoStep(DemoStepAction.Navigate("departments", "departments", 2, "system_study"), "Open System Study tab and draft treasury verification study", "Senior Auditor"),
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Switch back to Admin for independent control study approval", "Admin", 2200),
-                DemoStep(DemoStepAction.Navigate("departments", "departments", 2, "system_study"), "Review control assessment and approve system study for planning", "Admin"),
-                DemoStep(DemoStepAction.Navigate("planning", "planning", 0, "annual_plan"), "Open Audit Planning to link approved system study to a pre-audit", "Admin"),
-                DemoStep(DemoStepAction.PerformMutation("create_demo_preaudit", "planning_fab"), "Add Demo Linked Pre-Audit to the Annual Audit Plan", "Admin", 2200)
+                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as System Administrator to verify Department Offices & Units", "Admin", 2000),
+                DemoStep(DemoStepAction.Navigate("departments", "departments", 1, "office_directory"), "Open Departments → Office Directory to inspect Health & Family Welfare units", "Admin"),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Switch to Chief Audit Officer to configure Audit Templates & Annual Plan", "CAO", 2000),
+                DemoStep(DemoStepAction.Navigate("planning", "planning", 1, "universe_templates"), "Open Audit Planning → Universe & Templates tab", "CAO"),
+                DemoStep(DemoStepAction.PerformMutation("create_demo_template_and_audit", "tab:universe_templates"), "Add Auditee, save Custom-frequency Template & plan Audit with Periodic Return", "CAO", 2400),
+                DemoStep(DemoStepAction.SwitchTab("planning", 0, "annual_plan"), "Inspect planned engagement with Office/Unit, Frequency & Intimation status on Annual Plan", "CAO"),
+                DemoStep(DemoStepAction.SwitchTab("planning", 2, "calendar"), "Verify scheduled engagement appears on the FY Audit Calendar", "CAO"),
+                DemoStep(DemoStepAction.SwitchTab("planning", 3, "risk_assessment"), "Check Department Risk Assessment matrix and score updates", "CAO"),
+                DemoStep(DemoStepAction.SwitchTab("planning", 4, "resources"), "Verify officer workload distribution in Resources tab", "CAO")
             )
         ),
 
-        // 2. plan-audit
+        // 2. audit-notices (NEW in AuditManagement-g-main)
         WorkflowDemoDefinition(
-            id = "plan-audit",
-            title = "Plan a new audit",
-            intro = "Add an engagement to the annual plan, load a saved team, and see it appear on the calendar and in resource loading.",
+            id = "audit-notices",
+            title = "Audit intimation notices, reminders & read receipts",
+            intro = "Inspect the automatic Audit Intimation Notice and 4 reminder milestones, resend notice & send a custom reminder as CAO, mark read as Department Coordinator, and verify the read receipt.",
             duration = "4 min",
-            roles = listOf("CAO"),
-            tone = PastelTone.Sky,
+            roles = listOf("CAO", "Coordinator"),
+            tone = PastelTone.Lavender,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as Chief Audit Officer to manage the Annual Audit Plan", "CAO", 2200),
-                DemoStep(DemoStepAction.Navigate("planning", "planning", 0, "annual_plan"), "Open Audit Planning → Annual Plan", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("create_demo_financial_audit", "planning_fab"), "Schedule 'Demo Financial Audit' for Health & Family Welfare", "CAO", 2200),
-                DemoStep(DemoStepAction.SwitchTab("planning", 1, "audit_universe"), "Review Audit Universe coverage and DDO auditee register", "CAO"),
-                DemoStep(DemoStepAction.SwitchTab("planning", 2, "programme_approval"), "Inspect Annual Programme approval workflow", "CAO"),
-                DemoStep(DemoStepAction.SwitchTab("planning", 4, "calendar"), "Verify scheduled audit appears on the FY Audit Calendar", "CAO"),
-                DemoStep(DemoStepAction.SwitchTab("planning", 5, "risk_assessment"), "Check Department Risk Assessment matrix and score updates", "CAO"),
-                DemoStep(DemoStepAction.SwitchTab("planning", 6, "resources"), "Verify officer workload distribution in Resources tab", "CAO")
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to review Audit Intimation Notice status", "CAO", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 0, "overview", openAuditId = "a2"), "Open IT Audit of e-Hospital → Overview with Audit Intimation Notice banner", "CAO"),
+                DemoStep(DemoStepAction.Highlight("audit_notice_banner"), "Inspect automatic Intimation Notice status & 4 scheduled reminder milestones", "CAO", 1900),
+                DemoStep(DemoStepAction.PerformMutation("resend_demo_notice", "notice_resend_btn"), "Resend official Audit Intimation Notice to Department Coordinator", "CAO", 2100),
+                DemoStep(DemoStepAction.PerformMutation("send_demo_notice_reminder", "notice_remind_btn"), "Send custom reminder: keep e-Hospital logs & HMIS registers ready", "CAO", 2200),
+                DemoStep(DemoStepAction.Highlight("notice_history_toggle"), "Review Notice History & Unread Department Read Receipts", "CAO", 1800),
+                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Switch to Department Coordinator (Sunita Devi) to acknowledge notice", "Coordinator", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 0, "overview", openAuditId = "a2"), "Open IT Audit of e-Hospital → Audit Intimation Notice banner", "Coordinator"),
+                DemoStep(DemoStepAction.PerformMutation("mark_demo_notice_read", "notice_mark_read_btn"), "Tap 'Mark Notice as Read' — timestamped receipt recorded", "Coordinator", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Switch back to CAO to verify live Department Read Receipt", "CAO", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 0, "overview", openAuditId = "a2"), "Verify 'Read' receipt badge now updated on Audit Intimation Notice", "CAO", 2100)
             )
         ),
 
@@ -105,20 +109,20 @@ object WorkflowDemoCatalog {
         WorkflowDemoDefinition(
             id = "execute-audit",
             title = "Execute an audit — checklist, evidence and tabs",
-            intro = "Work through the audit workspace: apply a checklist template, track item status, upload evidence with descriptions, and watch progress update live.",
+            intro = "Work through the audit workspace: track fieldwork checklist status, upload evidence with provenance descriptions, add working papers, and watch progress update live.",
             duration = "6 min",
             roles = listOf("Senior Auditor"),
             tone = PastelTone.Mint,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Audit Officer to execute field audit", "Senior Auditor", 2200),
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Audit Officer to execute field audit", "Senior Auditor", 2000),
                 DemoStep(DemoStepAction.Navigate("audits", "audits", 1, "in_progress"), "Open Audits → In Progress engagements", "Senior Auditor"),
-                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 0, "overview", openFirstAudit = true), "Open Financial Audit workspace → Overview", "Senior Auditor"),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 0, "overview", openAuditId = "a1"), "Open Financial Audit workspace → Overview", "Senior Auditor"),
                 DemoStep(DemoStepAction.SwitchTab("audit_detail", 2, "checklist"), "Switch to Fieldwork Checklist tab", "Senior Auditor"),
-                DemoStep(DemoStepAction.PerformMutation("toggle_first_checklist", "tab:checklist"), "Verify & mark voucher verification checklist item Completed", "Senior Auditor", 2200),
+                DemoStep(DemoStepAction.PerformMutation("toggle_first_checklist", "tab:checklist"), "Verify & mark voucher verification checklist item Completed", "Senior Auditor", 2100),
                 DemoStep(DemoStepAction.SwitchTab("audit_detail", 3, "evidence"), "Open Evidence Store tab", "Senior Auditor"),
-                DemoStep(DemoStepAction.PerformMutation("upload_demo_evidence", "tab:evidence"), "Upload 'demo-evidence.txt' with provenance description", "Senior Auditor", 2200),
+                DemoStep(DemoStepAction.PerformMutation("upload_demo_evidence", "tab:evidence"), "Upload 'demo-evidence-vouchers.txt' with provenance description", "Senior Auditor", 2100),
                 DemoStep(DemoStepAction.SwitchTab("audit_detail", 6, "workpapers"), "Add working paper reference in Work Papers tab", "Senior Auditor"),
-                DemoStep(DemoStepAction.PerformMutation("add_demo_workpaper", "tab:workpapers"), "Save supporting working paper WP-DEMO-01", "Senior Auditor", 2100),
+                DemoStep(DemoStepAction.PerformMutation("add_demo_workpaper", "tab:workpapers"), "Save supporting working paper WP-DEMO", "Senior Auditor", 2000),
                 DemoStep(DemoStepAction.SwitchTab("audit_detail", 0, "overview"), "Return to Overview — observe updated fieldwork progress", "Senior Auditor")
             )
         ),
@@ -132,13 +136,13 @@ object WorkflowDemoCatalog {
             roles = listOf("Senior Auditor", "Coordinator"),
             tone = PastelTone.Rose,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Auditor to raise an audit finding", "Senior Auditor", 2200),
-                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 4, "findings", openFirstAudit = true), "Open Audit Workspace → Findings tab", "Senior Auditor"),
-                DemoStep(DemoStepAction.PerformMutation("raise_demo_finding", "tab:findings"), "Raise 'Demo finding: missing verification register' (₹25 Lakh)", "Senior Auditor", 2300),
-                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Switch to Department Coordinator to respond to the audit para", "Coordinator", 2200),
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Auditor to raise an audit finding", "Senior Auditor", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 4, "findings", openAuditId = "a1"), "Open Audit Workspace → Findings tab", "Senior Auditor"),
+                DemoStep(DemoStepAction.PerformMutation("raise_demo_finding", "tab:findings"), "Raise 'Demo finding: missing verification register' (₹25 Lakh)", "Senior Auditor", 2200),
+                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Switch to Department Coordinator to respond to the audit para", "Coordinator", 2000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 0, "findings"), "Open Findings & Compliance → Findings register", "Coordinator"),
-                DemoStep(DemoStepAction.PerformMutation("submit_demo_finding_response", "tab:findings"), "Submit Department Response: verification register requested", "Coordinator", 2200),
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch back to Senior Auditor to verify departmental reply", "Senior Auditor", 2200),
+                DemoStep(DemoStepAction.PerformMutation("submit_demo_finding_response", "tab:findings"), "Submit Department Response: verification register requested", "Coordinator", 2100),
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch back to Senior Auditor to verify departmental reply", "Senior Auditor", 2000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 2, "open"), "Open Compliance → Open follow-up cases linked to findings", "Senior Auditor")
             )
         ),
@@ -152,13 +156,13 @@ object WorkflowDemoCatalog {
             roles = listOf("Senior Auditor", "Coordinator", "CAO"),
             tone = PastelTone.Apricot,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Auditor to inspect para recovery position", "Senior Auditor", 2200),
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Auditor to inspect para recovery position", "Senior Auditor", 2000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 1, "objection_register"), "Open Findings → Objection Register to inspect Part II(A)/II(B) balances", "Senior Auditor"),
-                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Switch to Department Coordinator to furnish compliance ATR", "Coordinator", 2200),
+                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Switch to Department Coordinator to furnish compliance ATR", "Coordinator", 2000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 2, "open"), "Open Compliance → Open cases and review pending ATR", "Coordinator"),
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Switch to CAO for independent compliance verification", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Switch to CAO for independent compliance verification", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 2, "open"), "Open Compliance → Open cases", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("resolve_demo_observation", "tab:open"), "Verify compliance and record independent resolution", "CAO", 2200),
+                DemoStep(DemoStepAction.PerformMutation("resolve_demo_observation", "tab:open"), "Verify compliance and record independent resolution", "CAO", 2100),
                 DemoStep(DemoStepAction.SwitchTab("findings", 4, "resolved"), "Verify case moved into Compliance → Resolved register", "CAO")
             )
         ),
@@ -172,18 +176,18 @@ object WorkflowDemoCatalog {
             roles = listOf("CAO", "Senior Auditor", "Admin"),
             tone = PastelTone.Rose,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to issue compliance reminders & escalations", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to issue compliance reminders & escalations", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 2, "open"), "Open Compliance → Open follow-up cases", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("send_demo_reminder", "tab:open"), "Send formal reminder with remark to Coordinator & Audit Team", "CAO", 2200),
+                DemoStep(DemoStepAction.PerformMutation("send_demo_reminder", "tab:open"), "Send formal reminder with remark to Coordinator & Audit Team", "CAO", 2100),
                 DemoStep(DemoStepAction.SwitchTab("findings", 6, "comms_log"), "Verify reminder logged in Communication Log", "CAO"),
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch to Senior Auditor to check live notification alert", "Senior Auditor", 2200),
-                DemoStep(DemoStepAction.ToggleNotificationDrawer(true), "Open Notification Drawer from Top Bar bell icon", "Senior Auditor", 2400),
-                DemoStep(DemoStepAction.ToggleNotificationDrawer(false), "Close Notification Drawer", "Senior Auditor", 1100),
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Switch back to CAO to escalate overdue compliance item", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch to Senior Auditor to check live notification alert", "Senior Auditor", 2000),
+                DemoStep(DemoStepAction.ToggleNotificationDrawer(true), "Open Notification Drawer from Top Bar bell icon", "Senior Auditor", 2300),
+                DemoStep(DemoStepAction.ToggleNotificationDrawer(false), "Close Notification Drawer", "Senior Auditor", 1000),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Switch back to CAO to escalate overdue compliance item", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 2, "open"), "Open Compliance → Open cases", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("send_demo_escalation", "tab:escalated"), "Escalate pending observation to next governance level", "CAO", 2200),
+                DemoStep(DemoStepAction.PerformMutation("send_demo_escalation", "tab:escalated"), "Escalate pending observation to next governance level", "CAO", 2100),
                 DemoStep(DemoStepAction.SwitchTab("findings", 3, "escalated"), "Confirm observation appears in Escalated tab", "CAO"),
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Switch to Admin to review full governance audit trail", "Admin", 2200),
+                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Switch to Admin to review full governance audit trail", "Admin", 2000),
                 DemoStep(DemoStepAction.Navigate("activity", "activity", 1, "reminders_escalations"), "Open Activity Log → Reminders & Escalations trail", "Admin")
             )
         ),
@@ -197,12 +201,12 @@ object WorkflowDemoCatalog {
             roles = listOf("Coordinator"),
             tone = PastelTone.Sky,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Sign in as Department Coordinator (Sunita Devi)", "Coordinator", 2200),
+                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Sign in as Department Coordinator (Sunita Devi)", "Coordinator", 2000),
                 DemoStep(DemoStepAction.Highlight("dashboard_kpi_grid"), "Inspect department-scoped KPI pulse on Home Dashboard", "Coordinator"),
-                DemoStep(DemoStepAction.ToggleNotificationDrawer(true), "Open Notification Drawer to check incoming audit reminders", "Coordinator", 2400),
+                DemoStep(DemoStepAction.ToggleNotificationDrawer(true), "Open Notification Drawer to check incoming audit reminders", "Coordinator", 2300),
                 DemoStep(DemoStepAction.ToggleNotificationDrawer(false), "Close Notification Drawer", "Coordinator", 1000),
                 DemoStep(DemoStepAction.Navigate("findings", "findings", 0, "findings"), "Open Findings register and review paras awaiting reply", "Coordinator"),
-                DemoStep(DemoStepAction.PerformMutation("submit_demo_finding_response", "tab:findings"), "Submit Department ATR response with evidence reference", "Coordinator", 2200),
+                DemoStep(DemoStepAction.PerformMutation("submit_demo_finding_response", "tab:findings"), "Submit Department ATR response with evidence reference", "Coordinator", 2100),
                 DemoStep(DemoStepAction.SwitchTab("findings", 2, "open"), "Track open compliance observations for your department", "Coordinator"),
                 DemoStep(DemoStepAction.SwitchTab("findings", 6, "comms_log"), "Review Communication Log for full correspondence history", "Coordinator")
             )
@@ -212,40 +216,42 @@ object WorkflowDemoCatalog {
         WorkflowDemoDefinition(
             id = "review-approve",
             title = "Review and approve an audit",
-            intro = "Return an audit for correction, review supporting work papers, approve, issue a separate report and close against it.",
+            intro = "Review supporting work papers, submit for quality assurance, approve, and inspect the inline Reports & Official Paperwork workspace.",
             duration = "6 min",
             roles = listOf("CAO", "Senior Auditor", "Director"),
             tone = PastelTone.Periwinkle,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to perform QA review on an active audit", "CAO", 2200),
-                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 7, "review", openFirstAudit = true), "Open Audit Workspace → Review & Sign-Off tab", "CAO"),
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch to Senior Auditor to add supporting workpaper & resubmit", "Senior Auditor", 2200),
-                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 6, "workpapers", openFirstAudit = true), "Open Work Papers tab and add supporting QA working paper", "Senior Auditor"),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to perform QA review on an active audit", "CAO", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 7, "review", openAuditId = "a1"), "Open Audit Workspace → Review & Sign-Off tab", "CAO"),
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch to Senior Auditor to add supporting workpaper & resubmit", "Senior Auditor", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 6, "workpapers", openAuditId = "a1"), "Open Work Papers tab and add supporting QA working paper", "Senior Auditor"),
                 DemoStep(DemoStepAction.PerformMutation("add_demo_workpaper", "tab:workpapers"), "Save supporting working paper for QA verification", "Senior Auditor", 2000),
                 DemoStep(DemoStepAction.SwitchTab("audit_detail", 7, "review"), "Submit audit for CAO quality review", "Senior Auditor"),
-                DemoStep(DemoStepAction.ReloginAs("director", "Dr. Meena Sharma (Director)"), "Switch to Director of Audit to issue final closure paperwork", "Director", 2200),
-                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 8, "paperwork", openFirstAudit = true), "Open Audit Paperwork tab to inspect Bilingual Completion Report", "Director", 2300)
+                DemoStep(DemoStepAction.ReloginAs("director", "Dr. Meena Sharma (Director)"), "Switch to Director of Audit to inspect Reports & Bilingual Closure Letter", "Director", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 8, "reports", openAuditId = "a1"), "Open Audit Workspace → Reports tab to verify issued reports & completion letter", "Director", 2200)
             )
         ),
 
-        // 9. reports
+        // 9. reports (Updated with Revise Draft + Full-Screen Preview + Audit Detail Reports Parity)
         WorkflowDemoDefinition(
             id = "reports",
-            title = "Generate and issue a report",
-            intro = "Create and revise a report, then use separate author, reviewer and issuer roles.",
+            title = "Generate, revise, preview & issue a report",
+            intro = "Create and revise a draft report with full-screen preview, advance through independent reviewer & director sign-off, and inspect the exact same Report Workbench inside Audit Detail → Reports.",
             duration = "5 min",
             roles = listOf("CAO", "Admin", "Director"),
             tone = PastelTone.Lavender,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to configure report template & generate draft", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to configure report templates & generate draft", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("docs", "docs", 3, "templates"), "Open Documents & Rules → Report Templates tab", "CAO"),
-                DemoStep(DemoStepAction.SwitchTab("docs", 2, "reports"), "Switch to Reports tab", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("generate_demo_report", "tab:reports"), "Generate 'Demo Detailed Audit Report' draft", "CAO", 2300),
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Switch to Admin for independent report review & approval", "Admin", 2200),
+                DemoStep(DemoStepAction.SwitchTab("docs", 2, "reports"), "Switch to shared Report Workbench (Reports tab)", "CAO"),
+                DemoStep(DemoStepAction.PerformMutation("generate_demo_report", "generate_report_btn"), "Generate 'Demo Detailed Audit Report' draft for Health & Family Welfare", "CAO", 2200),
+                DemoStep(DemoStepAction.PerformMutation("revise_demo_report", "revise_report_btn"), "Revise Draft (v2) with updated verification summary", "CAO", 2100),
+                DemoStep(DemoStepAction.Highlight("fullscreen_report_btn"), "Inspect Full-Screen Preview & Export/Share options on Report Workbench", "CAO", 1900),
+                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Switch to Admin for independent report review & approval", "Admin", 2000),
                 DemoStep(DemoStepAction.Navigate("docs", "docs", 2, "reports"), "Open Reports tab and approve the reviewed draft", "Admin"),
-                DemoStep(DemoStepAction.PerformMutation("advance_demo_report", "tab:reports"), "Advance report workflow state toward Approved / Final", "Admin", 2200),
-                DemoStep(DemoStepAction.ReloginAs("director", "Dr. Meena Sharma (Director)"), "Switch to Director to confirm final issued snapshot", "Director", 2200),
-                DemoStep(DemoStepAction.Navigate("docs", "docs", 2, "reports"), "Verify Final issued report status in Reports registry", "Director")
+                DemoStep(DemoStepAction.PerformMutation("advance_demo_report", "advance_report_btn"), "Advance report workflow state toward Approved / Final", "Admin", 2100),
+                DemoStep(DemoStepAction.ReloginAs("director", "Dr. Meena Sharma (Director)"), "Switch to Director to confirm final issued snapshot & Audit Detail parity", "Director", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 8, "reports", openAuditId = "a1"), "Open Audit Detail → Reports tab showing identical inline Report Workbench", "Director", 2200)
             )
         ),
 
@@ -258,9 +264,9 @@ object WorkflowDemoCatalog {
             roles = listOf("CAO"),
             tone = PastelTone.Apricot,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to review PFMS treasury anomalies", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to review PFMS treasury anomalies", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("analytics", "analytics", 3, "flagged_payments"), "Open Analytics & PFMS → Flagged Payments queue", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("review_demo_pfms", "tab:flagged_payments"), "Confirm high-risk PFMS anomaly with verification remarks", "CAO", 2300),
+                DemoStep(DemoStepAction.PerformMutation("review_demo_pfms", "tab:flagged_payments"), "Confirm high-risk PFMS anomaly with verification remarks", "CAO", 2200),
                 DemoStep(DemoStepAction.SwitchTab("analytics", 0, "overview"), "Review executive charts in Analytics → Overview", "CAO"),
                 DemoStep(DemoStepAction.SwitchTab("analytics", 1, "official_metrics"), "Inspect Statutory Directorate Scorecard in Official Metrics", "CAO"),
                 DemoStep(DemoStepAction.SwitchTab("analytics", 2, "risk_matrix"), "Explore interactive 5×5 Impact × Likelihood Risk Matrix", "CAO")
@@ -276,10 +282,10 @@ object WorkflowDemoCatalog {
             roles = listOf("Admin"),
             tone = PastelTone.Sky,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as Admin to verify PFMS connector & data feed", "Admin", 2200),
+                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as Admin to verify PFMS connector & data feed", "Admin", 2000),
                 DemoStep(DemoStepAction.Navigate("settings", "settings", 4, "developer"), "Open Settings → Developer & Integrations tab", "Admin"),
-                DemoStep(DemoStepAction.Highlight("tab:developer"), "Inspect PFMS & e-Kuber Feed and offline diagnostics", "Admin", 2000),
-                DemoStep(DemoStepAction.Navigate("analytics", "analytics", 3, "flagged_payments"), "Open Analytics → Flagged Payments to screen imported entries", "Admin", 2100)
+                DemoStep(DemoStepAction.Highlight("tab:developer"), "Inspect PFMS & e-Kuber Feed and offline diagnostics", "Admin", 1900),
+                DemoStep(DemoStepAction.Navigate("analytics", "analytics", 3, "flagged_payments"), "Open Analytics → Flagged Payments to screen imported entries", "Admin", 2000)
             )
         ),
 
@@ -287,15 +293,15 @@ object WorkflowDemoCatalog {
         WorkflowDemoDefinition(
             id = "teams-departments",
             title = "Manage teams and departments",
-            intro = "Build a reusable audit team, manage status, and maintain the department universe with profiles.",
+            intro = "Build a reusable audit team, manage status, and maintain the department universe with profiles and units.",
             duration = "4 min",
             roles = listOf("CAO", "Admin"),
             tone = PastelTone.Mint,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to assemble specialist field audit teams", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to assemble specialist field audit teams", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("teams"), "Open Audit Teams registry", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("create_demo_team", null), "Create 'Demo Financial Audit Team' led by Priya Yadav", "CAO", 2300),
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Switch to Admin to manage Departments & Offices universe", "Admin", 2200),
+                DemoStep(DemoStepAction.PerformMutation("create_demo_team", null), "Create 'Demo Financial Audit Team' led by Priya Yadav", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Switch to Admin to manage Departments & Offices universe", "Admin", 2000),
                 DemoStep(DemoStepAction.Navigate("departments", "departments", 0, "dept_list"), "Open Departments → Department List", "Admin"),
                 DemoStep(DemoStepAction.SwitchTab("departments", 1, "office_directory"), "Inspect registered DDO units in Office Directory", "Admin")
             )
@@ -310,10 +316,10 @@ object WorkflowDemoCatalog {
             roles = listOf("Admin"),
             tone = PastelTone.Periwinkle,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as System Administrator", "Admin", 2200),
+                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as System Administrator", "Admin", 2000),
                 DemoStep(DemoStepAction.Navigate("users", "users", 0, "users"), "Open Users & Roles → Officer Directory", "Admin"),
                 DemoStep(DemoStepAction.SwitchTab("users", 1, "roles_permissions"), "Switch to Roles & Permissions live RBAC matrix", "Admin"),
-                DemoStep(DemoStepAction.PerformMutation("toggle_demo_permission", "tab:roles_permissions"), "Toggle & restore Junior Audit Officer permission live", "Admin", 2200),
+                DemoStep(DemoStepAction.PerformMutation("toggle_demo_permission", "tab:roles_permissions"), "Toggle & restore Junior Audit Officer permission live", "Admin", 2100),
                 DemoStep(DemoStepAction.Navigate("activity", "activity", 0, "activity_trail"), "Open Activity Log → Activity Trail", "Admin"),
                 DemoStep(DemoStepAction.SwitchTab("activity", 1, "reminders_escalations"), "Inspect Reminders & Escalations log", "Admin"),
                 DemoStep(DemoStepAction.SwitchTab("activity", 2, "login_history"), "Inspect Login History & Session security trail", "Admin")
@@ -329,12 +335,12 @@ object WorkflowDemoCatalog {
             roles = listOf("CAO", "Admin"),
             tone = PastelTone.Lavender,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to access Document Repository & Chat", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to access Document Repository & Chat", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("docs", "docs", 0, "documents"), "Open Documents, Rules & Reports → Documents tab", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("download_demo_doc", "tab:documents"), "Download key audit manual for offline availability", "CAO", 2200),
-                DemoStep(DemoStepAction.Highlight("topbar_chat"), "Open Team Chat using the Top Bar Chat icon", "CAO", 1700),
+                DemoStep(DemoStepAction.PerformMutation("download_demo_doc", "tab:documents"), "Download key audit manual for offline availability", "CAO", 2100),
+                DemoStep(DemoStepAction.Highlight("topbar_chat"), "Open Team Chat using the Top Bar Chat icon", "CAO", 1600),
                 DemoStep(DemoStepAction.Navigate("messages", "messages", 3, "groups"), "Open Messages → Groups tab", "CAO"),
-                DemoStep(DemoStepAction.PerformMutation("send_demo_chat", "new_chat_fab"), "Start 'Demo Audit Coordination' group chat & send message", "CAO", 2300)
+                DemoStep(DemoStepAction.PerformMutation("send_demo_chat", "new_chat_fab"), "Start 'Demo Audit Coordination' group chat & send message", "CAO", 2200)
             )
         ),
 
@@ -347,14 +353,38 @@ object WorkflowDemoCatalog {
             roles = listOf("Senior Auditor"),
             tone = PastelTone.Mint,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Audit Officer", "Senior Auditor", 2200),
-                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 9, "discussion", openFirstAudit = true), "Open Audit Workspace → Discussion tab", "Senior Auditor"),
-                DemoStep(DemoStepAction.PerformMutation("add_demo_discussion", "tab:discussion"), "Post field verification note: 'Demo: supporting vouchers verified.'", "Senior Auditor", 2300),
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Sign in as Senior Audit Officer", "Senior Auditor", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 9, "discussion", openAuditId = "a1"), "Open Audit Workspace → Discussion tab", "Senior Auditor"),
+                DemoStep(DemoStepAction.PerformMutation("add_demo_discussion", "tab:discussion"), "Post field verification note: 'Demo: supporting vouchers verified.'", "Senior Auditor", 2200),
                 DemoStep(DemoStepAction.SwitchTab("audit_detail", 0, "overview"), "Return to Overview to verify activity timeline", "Senior Auditor")
             )
         ),
 
-        // 16. v03-retention
+        // 16. committees-returns (NEW in AuditManagement-g-main)
+        WorkflowDemoDefinition(
+            id = "committees-returns",
+            title = "Audit committee constitutions & periodic returns",
+            intro = "Review and update Audit Committee constitutions (Admin/Director/CAO), then assign a Periodic Return linked to an audit, submit as Coordinator, and accept as Director.",
+            duration = "5 min",
+            roles = listOf("CAO", "Coordinator", "Director"),
+            tone = PastelTone.Periwinkle,
+            steps = listOf(
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to manage Audit Committee Constitutions", "CAO", 2000),
+                DemoStep(DemoStepAction.Navigate("committees"), "Open Audit Committees constitution registry (meetings simplified away)", "CAO"),
+                DemoStep(DemoStepAction.PerformMutation("edit_demo_committee", "committee_edit_btn"), "Update committee constitution order ref to DEMO-COMM-2026", "CAO", 2200),
+                DemoStep(DemoStepAction.Navigate("returns", "returns", 0, "dept_returns"), "Open Periodic Returns → Department Returns tab", "CAO"),
+                DemoStep(DemoStepAction.PerformMutation("assign_demo_return", "assign_return_fab"), "Assign 'Demo Quarterly Compliance Return' for Directorate of Medical Health", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("coordinator", "Sunita Devi (Coordinator)"), "Switch to Department Coordinator to submit the assigned return", "Coordinator", 2000),
+                DemoStep(DemoStepAction.Navigate("returns", "returns", 0, "dept_returns"), "Open Periodic Returns and locate assigned quarterly return", "Coordinator"),
+                DemoStep(DemoStepAction.PerformMutation("submit_demo_return", "tab:dept_returns"), "Submit Periodic Return with quarterly para compliance summary", "Coordinator", 2200),
+                DemoStep(DemoStepAction.ReloginAs("director", "Dr. Meena Sharma (Director)"), "Switch to Director of Audit to verify & accept return", "Director", 2000),
+                DemoStep(DemoStepAction.Navigate("returns", "returns", 0, "dept_returns"), "Open Periodic Returns and verify submission", "Director"),
+                DemoStep(DemoStepAction.PerformMutation("accept_demo_return", "tab:dept_returns"), "Accept Periodic Return — consolidated into Directorate & State figures", "Director", 2200),
+                DemoStep(DemoStepAction.SwitchTab("returns", 1, "state_consolidation"), "Inspect consolidated State Return summary tab", "Director")
+            )
+        ),
+
+        // 17. v03-retention
         WorkflowDemoDefinition(
             id = "v03-retention",
             title = "V-0.3 reference data and retention",
@@ -363,14 +393,14 @@ object WorkflowDemoCatalog {
             roles = listOf("Admin"),
             tone = PastelTone.Apricot,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as Admin to inspect statutory retention register", "Admin", 2200),
+                DemoStep(DemoStepAction.ReloginAs("admin", "Arjun Verma (Admin)"), "Sign in as Admin to inspect statutory retention register", "Admin", 2000),
                 DemoStep(DemoStepAction.Navigate("settings", "settings", 4, "developer"), "Open Settings → Developer & Integrations diagnostics", "Admin"),
-                DemoStep(DemoStepAction.SwitchTab("settings", 3, "data_retention"), "Open Settings → Data & Retention statutory archival register", "Admin", 2400),
-                DemoStep(DemoStepAction.SwitchTab("settings", 0, "offline_sync"), "Inspect Offline & Sync Outbox health and local cache", "Admin", 2000)
+                DemoStep(DemoStepAction.SwitchTab("settings", 3, "data_retention"), "Open Settings → Data & Retention statutory archival register", "Admin", 2300),
+                DemoStep(DemoStepAction.SwitchTab("settings", 0, "offline_sync"), "Inspect Offline & Sync Outbox health and local cache", "Admin", 1900)
             )
         ),
 
-        // 17. v03-reviewed-source
+        // 18. v03-reviewed-source
         WorkflowDemoDefinition(
             id = "v03-reviewed-source",
             title = "Reviewed rule source and checklist reference",
@@ -379,12 +409,12 @@ object WorkflowDemoCatalog {
             roles = listOf("CAO", "Director", "Senior Auditor"),
             tone = PastelTone.Sky,
             steps = listOf(
-                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to inspect statutory Rules & GOs", "CAO", 2200),
+                DemoStep(DemoStepAction.ReloginAs("cao", "Rajesh Kumar Singh (CAO)"), "Sign in as CAO to inspect statutory Rules & GOs", "CAO", 2000),
                 DemoStep(DemoStepAction.Navigate("docs", "docs", 1, "rules"), "Open Documents & Rules → Rules & GOs register", "CAO"),
-                DemoStep(DemoStepAction.ReloginAs("director", "Dr. Meena Sharma (Director)"), "Switch to Director to verify current approved GO revisions", "Director", 2200),
+                DemoStep(DemoStepAction.ReloginAs("director", "Dr. Meena Sharma (Director)"), "Switch to Director to verify current approved GO revisions", "Director", 2000),
                 DemoStep(DemoStepAction.Navigate("docs", "docs", 1, "rules"), "Confirm verified Government Orders marked Current", "Director"),
-                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch to Senior Auditor to link rule reference in fieldwork", "Senior Auditor", 2200),
-                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 2, "checklist", openFirstAudit = true), "Open Audit Workspace → Checklist linked to GO-114 vouchers", "Senior Auditor", 2200)
+                DemoStep(DemoStepAction.ReloginAs("senior", "Priya Yadav (Senior)"), "Switch to Senior Auditor to link rule reference in fieldwork", "Senior Auditor", 2000),
+                DemoStep(DemoStepAction.Navigate("audit_detail", "audit_detail", 2, "checklist", openAuditId = "a1"), "Open Audit Workspace → Checklist linked to GO-114 vouchers", "Senior Auditor", 2100)
             )
         )
     )

@@ -273,6 +273,7 @@ fun LoginScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(52.dp)
+                            .demoHighlight("login_submit_button", RoundedCornerShape(14.dp))
                             .testTag("login_submit_button"),
                         shape = RoundedCornerShape(14.dp)
                     ) {

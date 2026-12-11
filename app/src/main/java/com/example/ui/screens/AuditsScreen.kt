@@ -67,6 +67,8 @@ import com.example.ui.components.PastelTone
 import com.example.ui.components.StatusBadge
 import com.example.ui.components.SwipeableTabContent
 import com.example.ui.components.demoHighlight
+import com.example.ui.components.formatAuditFrequency
+import com.example.ui.components.parseDepartmentUnits
 import com.example.ui.theme.AuditStatusColors
 import com.example.ui.theme.MonoCodeStyle
 import com.example.ui.theme.MonoMetricStyle
@@ -93,6 +95,7 @@ fun AuditsScreen(
     var typeFilter by rememberSaveable { mutableStateOf("All") }
     var priorityFilter by rememberSaveable { mutableStateOf("All") }
     var deptFilter by rememberSaveable { mutableStateOf("All") }
+    var unitFilter by rememberSaveable { mutableStateOf("All") }
     var sortBy by rememberSaveable { mutableStateOf("Risk Score (High-Low)") }
     var showCreateSheet by remember { mutableStateOf(false) }
 
@@ -114,34 +117,12 @@ fun AuditsScreen(
     }
 
     val deptOptions = remember(departments) { listOf("All") + departments.map { it.name } }
-
-    val filtered = remember(audits, selectedTab, query, typeFilter, priorityFilter, deptFilter, sortBy) {
-        val list = audits.filter { audit ->
-            val matchesTab = when (selectedTab) {
-                1 -> audit.status == "In Progress"
-                2 -> audit.status == "Under Review"
-                3 -> audit.status == "Planned" || audit.status == "Scheduled"
-                4 -> audit.status == "Completed"
-                5 -> audit.status == "Closed"
-                else -> true
-            }
-            val matchesType = typeFilter == "All" || audit.type == typeFilter
-            val matchesPrio = priorityFilter == "All" || audit.priority == priorityFilter
-            val matchesDept = deptFilter == "All" || audit.departmentName == deptFilter
-            val matchesQuery = query.isBlank() ||
-                audit.title.contains(query, ignoreCase = true) ||
-                audit.code.contains(query, ignoreCase = true) ||
-                audit.departmentName.contains(query, ignoreCase = true) ||
-                audit.leadAuditorName.contains(query, ignoreCase = true)
-            matchesTab && matchesType && matchesPrio && matchesDept && matchesQuery
-        }
-        when (sortBy) {
-            "Progress (High-Low)" -> list.sortedByDescending { it.progress }
-            "Budget (High-Low)" -> list.sortedByDescending { it.allocatedBudgetLakh }
-            "Start Date" -> list.sortedBy { it.startDate }
-            "Title (A-Z)" -> list.sortedBy { it.title }
-            else -> list.sortedByDescending { it.riskScore }
-        }
+    val unitOptions = remember(departments, audits, deptFilter) {
+        val fromDepts = departments
+            .filter { deptFilter == "All" || it.name == deptFilter }
+            .flatMap { parseDepartmentUnits(it) }
+        val fromAudits = audits.map { it.unitName }.filter { it.isNotBlank() }
+        listOf("All") + (fromDepts + fromAudits).distinct().sorted()
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -159,7 +140,7 @@ fun AuditsScreen(
                 screenKey = "audits",
                 modifier = Modifier.weight(1f)
             ) { pageIndex ->
-                val pageFiltered = remember(audits, pageIndex, query, typeFilter, priorityFilter, deptFilter, sortBy) {
+                val pageFiltered = remember(audits, pageIndex, query, typeFilter, priorityFilter, deptFilter, unitFilter, sortBy) {
                     val list = audits.filter { audit ->
                         val matchesTab = when (pageIndex) {
                             1 -> audit.status == "In Progress"
@@ -172,12 +153,14 @@ fun AuditsScreen(
                         val matchesType = typeFilter == "All" || audit.type == typeFilter
                         val matchesPrio = priorityFilter == "All" || audit.priority == priorityFilter
                         val matchesDept = deptFilter == "All" || audit.departmentName == deptFilter
+                        val matchesUnit = unitFilter == "All" || audit.unitName == unitFilter
                         val matchesQuery = query.isBlank() ||
                             audit.title.contains(query, ignoreCase = true) ||
                             audit.code.contains(query, ignoreCase = true) ||
                             audit.departmentName.contains(query, ignoreCase = true) ||
+                            audit.unitName.contains(query, ignoreCase = true) ||
                             audit.leadAuditorName.contains(query, ignoreCase = true)
-                        matchesTab && matchesType && matchesPrio && matchesDept && matchesQuery
+                        matchesTab && matchesType && matchesPrio && matchesDept && matchesUnit && matchesQuery
                     }
                     when (sortBy) {
                         "Progress (High-Low)" -> list.sortedByDescending { it.progress }
@@ -305,7 +288,16 @@ fun AuditsScreen(
                                     label = "Department",
                                     options = deptOptions,
                                     selected = deptFilter,
-                                    onSelect = { deptFilter = it }
+                                    onSelect = {
+                                        deptFilter = it
+                                        unitFilter = "All"
+                                    }
+                                ),
+                                FilterGroupSpec(
+                                    label = "Office / Unit",
+                                    options = unitOptions,
+                                    selected = unitFilter,
+                                    onSelect = { unitFilter = it }
                                 )
                             ),
                             sortOptions = listOf("Risk Score (High-Low)", "Progress (High-Low)", "Budget (High-Low)", "Start Date", "Title (A-Z)"),
@@ -317,6 +309,7 @@ fun AuditsScreen(
                                 typeFilter = "All"
                                 priorityFilter = "All"
                                 deptFilter = "All"
+                                unitFilter = "All"
                                 sortBy = "Risk Score (High-Low)"
                             },
                             testTagPrefix = "audits"
@@ -336,6 +329,7 @@ fun AuditsScreen(
                                     typeFilter = "All"
                                     priorityFilter = "All"
                                     deptFilter = "All"
+                                    unitFilter = "All"
                                     sortBy = "Risk Score (High-Low)"
                                 }
                             )
@@ -436,9 +430,15 @@ private fun AuditItemCard(audit: AuditEntity, onClick: () -> Unit) {
             )
 
             Text(
-                text = audit.departmentName,
+                text = buildString {
+                    append(audit.departmentName)
+                    if (audit.unitName.isNotBlank()) append(" · ${audit.unitName}")
+                    append(" · ${audit.auditMode} · ${formatAuditFrequency(audit.frequency, audit.customIntervalLabel)}")
+                },
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
             )
 
             Row(
